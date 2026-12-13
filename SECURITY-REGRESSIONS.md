@@ -54,6 +54,10 @@ Treat passing checks as evidence for these specific behaviors on the tested buil
 
 Run `python tests/run.py --sandbox preloaded` on Linux or `python tests/run.py --workers` with SqWin on Windows. These tests cover data supplied by the framework. File permissions, account separation and route authorization remain deployment and application responsibilities.
 
+The [Windows workflow](.github/workflows/windows.yml) also checks that production refuses a desktop supervisor before binding. Its [temporary AppContainer](tests/windows-container.cpp) exercises startup through a real worker heartbeat. This checks readiness and platform membership, without granting general access to the checkout.
+
+[File download tests](tests/unit/downloads.nut) check independent offsets, early close and reservation recovery. [Native session tests](tests/session.cpp) check one-chunk flow control, end-of-stream handling and cancellation with the last chunk still queued. [Transport clients](tests/modern.py) compare open-ended, fixed-length and declared downloads over HTTP/2 and HTTP/3, including recovery after incomplete production.
+
 ### Authorization and production configuration
 
 [Access tests](tests/unit/access.nut) verify explicit opt-in, resource ownership, implicit HEAD, denial before 100 Continue, revocation during uploads and after WebSocket upgrades, and cleanup. [Multiplexed tests](tests/unit/mux.nut) check that denial occurs before the body moves from the codec into Squirrel on both adapters. [JSON contract tests](tests/unit/schema.nut) exercise nested response projection, unknown input fields, structural limits and permission-specific fields.

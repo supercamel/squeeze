@@ -19,10 +19,40 @@ if (!isolated) {
     return
 }
 apps.add("test",spec)
+// If the isolated test fails, repeat the startup handshake once with the
+// public fixture and report the failed operation. Production workers keep
+// stderr suppressed and never share these diagnostics.
+local diagnose=function(pool) {
+    local stage="launch", child=null
+    try {
+        local Gio=import("Gio"), flags=Gio.SubprocessFlags
+        local launcher=Gio.SubprocessLauncher.new(flags.stdin_pipe|flags.stdout_pipe|flags.stderr_merge)
+        launcher.set_environ(pool.environment)
+        child=launcher.spawnv(pool.command())
+        stage="share listener"
+        local transfer=win.duplicate(pool.socket,child.get_identifier().tointeger(),1024,600)
+        stage="write configuration"
+        local pipe=child.get_stdin_pipe()
+        pipe.write_bytes(transfer,null)
+        pipe.write_bytes(pool.startup,null)
+        pipe.close(null)
+        stage="read initialization"
+        local bytes=child.get_stdout_pipe().read_bytes(2048,null)
+        if (bytes.get_size()) print("Fixture worker: "+bytes.get_data()+"\n")
+        else {
+            child.wait(null)
+            print("Fixture worker exited with "+child.get_exit_status()+"\n")
+        }
+    } catch (e) {
+        print("Fixture failure at "+stage+" "+(e instanceof sqgi.GError?e.message:e)+"\n")
+    }
+    stdout.flush()
+}
 local ready=false
 sqgi.timeout_add(100,function() {
     ready=apps.ready()
     if (!ready && !apps.status("test").quarantined) return true
+    if (!ready) diagnose(apps.pools.test)
     apps.stop()
     return false
 })

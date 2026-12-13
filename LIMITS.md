@@ -26,8 +26,8 @@ Pass overrides in the managed application’s `limits` table or to `S.Standalone
 | outputBytes | 33,554,432 | Squirrel response payload reservations across exchanges |
 | outputBytesPerIp | 8,388,608 | Squirrel response payload reservations per IP |
 | codecBytes | 33,554,432 | Shared native HTTP/2 and HTTP/3 body queues in both directions |
-| chunks | 1,024 | Request chunks and buffered producer chunks for HTTP/2 and HTTP/3 |
-| responseBytes | 4,194,304 | Buffered response or individual HTTP/1 producer write |
+| chunks | 1,024 | Request chunks and nonempty generic producer writes on HTTP/2 and HTTP/3. Declared downloads use their route byte cap |
+| responseBytes | 4,194,304 | Buffered response or individual producer write across HTTP versions |
 | messageBytes | 65,536 | WebSocket message after reassembly |
 | fragments | 128 | WebSocket data frames per message |
 | handshakeMs | 10,000 | GIO TLS handshake or QUIC handshake after address validation |
@@ -54,8 +54,8 @@ The HTTP/2 and QUIC adapters enforce separate stream, field and body limits. The
 
 ## Deployment considerations
 
-- [Worker containment](README.md#file-access-and-process-containment) is separate from request budgets. Linux workers refuse root and start with no-new-privileges. The Windows job permits one active process. Workers on both platforms receive a limited environment. Use `workerEnv` for explicit application settings.
-- The optional Linux read-only policy preserves request-time file reads under the account’s permissions. Neither Linux syscall policy limits access to a specific directory. An existing file descriptor keeps its original access rights. For a fixed set of files use `app.open_file(path,maxBytes)` with the Linux `preloaded` profile. Each registered file costs one descriptor per worker and can temporarily buffer up to its cap plus a one-byte over-limit check and assembly copies. The response budget applies once the handler sets the body.
+- [Worker containment](README.md#file-access-and-process-containment) is separate from request budgets. Linux workers refuse root and start with no-new-privileges. The Windows job permits one active process. Managed production also requires a [Windows AppContainer](PRODUCTION.md#windows-production). Workers on both platforms receive a limited environment. Use `workerEnv` for explicit application settings.
+- The optional Linux read-only policy preserves request-time file reads under the account’s permissions. Neither Linux syscall policy limits access to a specific directory. An existing file descriptor keeps its original access rights. For a fixed set of files use `app.open_file(path,maxBytes)` with the Linux `preloaded` profile. Each registered file costs one descriptor per worker and can temporarily buffer up to its cap plus a one-byte over-limit check and assembly copies. The response budget applies once the handler sets the body. For [declared downloads](PRODUCTION.md#bounded-downloads), `app.open_download` reads at most 32 KiB per active producer at a time. Budget separately for one application write and one native queued chunk under flow control.
 
 - On Linux, the [supervisor](README.md#worker-supervision) defaults to `openFiles=1024` per worker. Its descriptor, memory and CPU budgets respect lower inherited soft limits at each spawn. Windows applies per-worker job limits for committed memory and user-mode CPU time before accepting traffic. An explicit `openFiles` setting is rejected there. Direct `S.Server` instances outside the supervisor use the host process limits. Allow headroom for startup, application files and pipes in addition to TCP connections.
 

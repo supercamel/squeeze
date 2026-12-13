@@ -63,19 +63,19 @@ jobs:
           "SQGI_JIT=0" >> $env:GITHUB_ENV
       - name: Verify production refusal outside AppContainer
         run: sqgi tests/windows-containment.nut
+      - name: Verify managed startup inside AppContainer
+        run: |
+          ./build/windows/container-test.exe 2>&1 | Tee-Object -FilePath build/container.log
+          if ($LASTEXITCODE) {
+            Get-Content build/container.log | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }
       - name: Test native workers and HTTP protocols
+        if: always()
         run: |
           python tests/run.py --workers --http2 2>&1 | Tee-Object -FilePath build/native.log
           if ($LASTEXITCODE) {
             $failed = Get-Content build/native.log | Select-String '^(Testing |FAIL: |ERROR: |AN ERROR HAS OCCURRED)' | Select-Object -Last 3
             foreach ($line in $failed) { Write-Output "::error::$line" }
-            exit 1
-          }
-      - name: Verify managed startup inside AppContainer
-        if: always()
-        run: |
-          ./build/windows/container-test.exe 2>&1 | Tee-Object -FilePath build/container.log
-          if ($LASTEXITCODE) {
-            Get-Content build/container.log | ForEach-Object { Write-Output "::error::$_" }
             exit 1
           }

@@ -2,7 +2,7 @@
 
 Squeeze is a standalone HTTP server library for SQGI Squirrel. The default server runs in Squirrel on the GLib main loop. GIO provides sockets, async streams and TLS. Optional C++ bindings expose nghttp2 and quiche through GObject Introspection. All protocols call the same Squirrel routes. No separate web server is required.
 
-**Status** — Early implementation, tested on Linux arm64 with SQGI 0.3.8. The [Windows workflow](.github/workflows/windows.yml) runs cross-built x64 binaries on Windows Server 2022, including worker, TLS, WebSocket and HTTP/2 tests. The library has no independent security audit or production deployment history. The example binds to loopback.
+**Status** — Early implementation, tested on Linux arm64 with SQGI 0.3.8. The [Windows workflow](.github/workflows/windows.yml) runs cross-built x64 binaries on Windows Server 2022, including worker, TLS, WebSocket and HTTP/2 tests. The library has limited production history and no independent security audit. The example binds to loopback.
 
 **[Production is the default](PRODUCTION.md)** — Start a managed application with `S.Applications()`. Its `S.Server` requires a verified module, platform containment (Linux preloaded filter or Windows AppContainer and Job Object), explicit hosts, route access declarations and bounded input and output contracts. The supervisor partitions application budgets across workers. There is no automatic fallback if containment is unavailable.
 
