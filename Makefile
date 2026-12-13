@@ -55,7 +55,7 @@ WIN_BUILD := $(BUILD)/windows
 windows-workers: $(WIN_BUILD)/SqWin-1.0.typelib $(WIN_BUILD)/libsqwin.dll
 $(WIN_BUILD)/libsqwin.dll: native/windows.cpp native/sq-win.h Makefile
 	mkdir -p $(WIN_BUILD)
-	$(WIN_CXX) -std=c++17 -O2 -Wall -Wextra -Werror -shared -static-libgcc -static-libstdc++ -o $@ $< $$($(WIN_PKG_CONFIG) --cflags --libs gio-windows-2.0) -lws2_32
+	$(WIN_CXX) -std=c++17 -O2 -Wall -Wextra -Werror -shared -static-libgcc -static-libstdc++ -o $@ $< $$($(WIN_PKG_CONFIG) --cflags --libs gio-windows-2.0) -ladvapi32 -lws2_32
 $(WIN_BUILD)/SqWin-1.0.gir: native/sq-win.h Makefile
 	mkdir -p $(WIN_BUILD)
 	$(GI_SCANNER) --header-only --warn-all --warn-error --namespace=SqWin --nsversion=1.0 --identifier-prefix=SqWin --symbol-prefix=sq_win --include=Gio-2.0 --pkg=gio-2.0 --output=$@ $<

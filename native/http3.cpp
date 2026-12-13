@@ -247,23 +247,39 @@ struct Endpoint final : Codec {
                 for (auto &[k,v]:msg.response)
                     fields.push_back({bytes(k),k.size(),bytes(v),v.size()});
                 int rv=quiche_h3_send_response(p.h3,p.quic,msg.wire,fields.data(),
-                                               fields.size(),msg.body.empty());
+                                               fields.size(),msg.body.empty() && !msg.wants_data());
                 if (rv==QUICHE_H3_ERR_STREAM_BLOCKED || rv==QUICHE_H3_ERR_DONE) {++it;continue;}
                 if (rv<0) return false;
                 msg.response.clear();
             }
-            if (!msg.body.empty()) {
+            // Open-ended producers finish with a zero-length FIN after
+            // the previous chunk has passed through QUIC flow control.
+            if (!msg.body.empty() || (msg.downloading && !msg.wants_data())) {
                 auto n=quiche_h3_send_body(p.h3,p.quic,msg.wire,bytes(msg.body)+msg.sent,
-                                           msg.body.size()-msg.sent,true);
+                                           msg.body.size()-msg.sent,!msg.wants_data());
                 if (n==QUICHE_H3_ERR_DONE || n==QUICHE_H3_ERR_STREAM_BLOCKED) {++it;continue;}
                 if (n<0) return false;
                 msg.sent+=n;
                 if (msg.sent<msg.body.size()) {++it;continue;}
+                if (msg.wants_data()) { msg.clear_body(); msg.sent=0; }
             }
+            if (msg.wants_data()) {++it;continue;}
             discard(it->second);
             it=p.streams.erase(it);
         }
         return true;
+    }
+    void cancel(int64_t id) override {
+        auto wire=messages.at(id).wire;
+        for (auto &entry:peers) {
+            auto &p=entry.second;
+            auto it=p.streams.find(wire);
+            if (it==p.streams.end() || it->second!=id) continue;
+            quiche_conn_stream_shutdown(p.quic,wire,QUICHE_SHUTDOWN_WRITE,0x10c);
+            p.streams.erase(it);
+            break;
+        }
+        discard(id);
     }
     guint expire(gint64 now,guint body,guint write) override {
         guint count=0;

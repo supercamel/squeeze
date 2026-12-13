@@ -4,7 +4,8 @@ local S=import(dir+"/../squeeze.nut")
 local apps=S.Applications()
 // Pin the reviewed module at release time. Update only after reviewing changes.
 apps.add("demo",{
-    script=dir+"/apps/strict.nut",sha256="b87449171013dc9e4c053077febf0c02179d3dba2ec134b525eae2ff214a75b0",
+    script=dir+"/apps/strict.nut",sha256="befe592799f6f55eba7f1f5e3674b8016908cc4bbece277de13833aaf0944649",
+    files={bulletin={path=dir+"/apps/bulletin.txt",maxBytes=4096,stream=true}},
     port=8082,pool={workers=2},
     budget={handlers=16,connections=64}
 })

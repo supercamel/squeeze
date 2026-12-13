@@ -71,7 +71,7 @@ app.get("/release",function(req,res){gate.resolve(true);res.text("released")})
 app.get("/hang",async function(req,res){while (!req.cancelled) await sqgi.sleep(20)})
 app.get("/producer-timeout",function(req,res) {
     res.stream(async function(write) {
-        await write("pending")
+        // Deadline before the first write still permits a 503.
         while (!req.cancelled) await sqgi.sleep(20)
     })
 })
@@ -85,6 +85,27 @@ app.get("/hold",async function(req,res){
 app.get("/error",function(req,res){throw "private detail"})
 app.get("/invalid",function(req,res){res.header("X-Test","bad\nvalue")})
 app.get("/empty",function(req,res){res.status(204)})
+// Larger than both the native queue and the initial HTTP/2 flow window.
+local block="abc\x00"
+for (local i=0;i<11;++i) block+=block
+app.get("/short-download",{public=true,bodyBytes=0,downloadBytes=16384},function(req,res) {
+    res.stream(async function(write) {await write(block)},"application/octet-stream",16384)
+})
+app.get("/download",{public=true,bodyBytes=0,downloadBytes=163840},function(req,res) {
+    res.stream(async function(write) {
+        for (local i=0;i<20;++i) await write(block)
+    },"application/octet-stream",163840)
+})
+// Each write fits responseBytes and the native pool. Together they exceed
+// the pool and the initial HTTP/2 window, including for an open-ended reply.
+foreach (path,length in {["/live"]=null,["/known"]=98304}) {
+    local declared=length
+    app.get(path,function(req,res) {
+        res.stream(async function(write) {
+            for (local i=0;i<4;++i) await write(block+block+block)
+        },"application/octet-stream",declared)
+    })
+}
 app.get("/stream",function(req,res) {
     res.stream(async function(write){
         await write("a\x00")

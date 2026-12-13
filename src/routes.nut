@@ -13,6 +13,7 @@ return function(S) {
         access=null
         input=null
         output=null
+        downloadBytes=null
         validate=null
         constructor(opts,limits) {
             if (typeof opts!="table") throw "invalid route options"
@@ -34,9 +35,12 @@ return function(S) {
                 else if (k=="json") json=S.jsonLimits(v)
                 else if (k=="input") input=S.schema(v)
                 else if (k=="output") output=S.schema(v,true)
+                else if (k=="downloadBytes" && typeof v=="integer" && v>0 && v<=1073741824)
+                    downloadBytes=v
                 else if (k=="validate" && typeof v=="function") validate=v
                 else throw "invalid route option"
             }
+            if (downloadBytes && output) throw "conflicting response contracts"
             if (validate && !input) throw "validation requires an input schema"
             if (input && !json) json=S.jsonLimits({})
             if (json && !contentTypes) contentTypes={["application/json"]=true}

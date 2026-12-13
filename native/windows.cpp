@@ -44,6 +44,25 @@ bool constrain(const Transfer &packet, GError **error) {
 }
 }
 
+// Inspect our own primary token. Refuse startup on an unknown state.
+// The deployment owner controls AppContainer creation and its grants.
+gboolean sq_win_is_app_container(GError **error) {
+    HANDLE token=nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) {
+        failed(error,"OpenProcessToken",GetLastError());
+        return FALSE;
+    }
+    DWORD enabled=0, size=0;
+    BOOL ok=GetTokenInformation(token,TokenIsAppContainer,&enabled,sizeof enabled,&size);
+    DWORD code=ok?ERROR_INVALID_DATA:GetLastError();
+    CloseHandle(token);
+    if (!ok || size!=sizeof enabled) {
+        failed(error,"GetTokenInformation",code);
+        return FALSE;
+    }
+    return enabled!=0;
+}
+
 GBytes *sq_win_duplicate(GSocket *listener, guint pid, guint memory_mib, guint cpu_seconds, GError **error) {
     Transfer packet{};
     packet.memory_mib = memory_mib;

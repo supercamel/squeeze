@@ -5,6 +5,8 @@ local apps=S.Applications()
 local port=apps.add("strict",{
     script=vargv[0],sha256=vargv[1],
     dependencies={[vargv[2]]=vargv[3]},
+    files={asset={path=vargv[2],maxBytes=131072,stream=true}},
+    limits={responseBytes=4096},
     secrets={fixture=vargv[4],unused=vargv[4]},
     upstreams={service={host="127.0.0.1",port=vargv[5].tointeger()}},
     pool={workers=1,backoffMs=50,quarantineAfter=2,quarantineMs=60000},

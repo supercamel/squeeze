@@ -31,7 +31,12 @@ struct BufferedMessage final : Message {
     SqMuxBudget *pool;
     std::string peer;
     std::string body;
-    bool taken=false,reading=false;
+    bool taken=false,reading=false,deferred=false;
+    // Bytes still owed by the producer, excluding the one queued chunk.
+    guint remaining=0;
+    bool downloading=false;
+    bool open_ended=false;
+    bool wants_data() const { return open_ended || remaining; }
     gint64 started=g_get_monotonic_time();
     bool overdue(gint64 now,guint body_ms,guint write_ms) const {
         if (ready && !answered) return false; // Squirrel owns handler deadlines.
@@ -86,6 +91,8 @@ struct Codec {
     virtual bool step(bool) { return false; }
     virtual guint expire(gint64,guint,guint)=0;
     virtual bool respond(int64_t, const Fields&) = 0;
+    virtual bool resume(int64_t) { return true; }
+    virtual void cancel(int64_t) = 0;
     bool complete(int64_t id) {
         auto m=messages.find(id);
         if (m==messages.end() || !m->second.finish()) return false;

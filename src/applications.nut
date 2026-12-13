@@ -56,6 +56,10 @@ return function(S) {
         stream.close(null)
         if (hash.get_string()!=expected) throw "application integrity mismatch"
     }
+    local requireContainer=function() {
+        if (!import("SqWin","1.0").is_app_container())
+            throw "production requires a Windows AppContainer"
+    }
     local record=function(spec,workers) {
         if (!("script" in spec)) throw "missing application script"
         local out={script=path(spec.script),settings={},files={},tls=null,limits={},
@@ -65,7 +69,7 @@ return function(S) {
             out.production=spec.production
         }
         if (out.production && !("sha256" in spec)) throw "production requires a script pin"
-        if (out.production && windows) throw "production requires Linux preloaded containment"
+        if (out.production && windows) requireContainer()
         if ("sha256" in spec) out.pins[out.script]<-spec.sha256
         if ("dependencies" in spec) {
             if (typeof spec.dependencies!="table" || spec.dependencies.len()>32)
@@ -116,10 +120,12 @@ return function(S) {
             if (typeof spec.files!="table" || spec.files.len()>64) throw "invalid application files"
             foreach (key,item in spec.files) {
                 checkName(key)
-                checkFields(item,["path","maxBytes"])
+                checkFields(item,["path","maxBytes","stream"])
+                local stream="stream" in item?item.stream:false
+                if (typeof stream!="bool") throw "invalid file mode"
                 if (!("path" in item) || !("maxBytes" in item) || typeof item.maxBytes!="integer" ||
-                    item.maxBytes<1 || item.maxBytes>cap) throw "invalid application file limit"
-                out.files[key]<-{path=path(item.path),maxBytes=item.maxBytes}
+                    item.maxBytes<1 || item.maxBytes>(stream?1073741824:cap)) throw "invalid application file limit"
+                out.files[key]<-{path=path(item.path),maxBytes=item.maxBytes,stream=stream}
             }
         }
         if ("tls" in spec) {
@@ -156,6 +162,8 @@ return function(S) {
         }
         if (size<1 || size>maxRecord) throw "invalid application configuration"
         local cfg=S.parseJson(receive(input,size))
+        // Check independently in the child before loading application code or data.
+        if (windows && cfg.production) requireContainer()
         foreach (name,digest in cfg.pins) verify(name,digest)
         local app=cfg.production?S.Server(cfg.limits):S.StandaloneServer(cfg.limits), files={}
         app.secrets={}
@@ -168,14 +176,15 @@ return function(S) {
             local host=item.host=="::1"?"[::1]":item.host
             app.upstreams[name]<-client.connect_to_host(host,item.port,null)
         }
-        foreach (key,item in cfg.files) files[key]<-app.open_file(item.path,item.maxBytes)
+        foreach (key,item in cfg.files) files[key]<-item.stream?
+            app.open_download(item.path,item.maxBytes):app.open_file(item.path,item.maxBytes)
         // Only this application's trusted module runs in this VM. It must
         // return a synchronous registration function. Invoke it after the
         // process restrictions are installed.
         local register=import(cfg.script)
         if (typeof register!="function") throw "expected application registration function"
         return {app=app,register=register,settings=cfg.settings,files=files,tls=cfg.tls,
-                pinned=cfg.script in cfg.pins}
+                pinned=cfg.script in cfg.pins,production=cfg.production}
     }
     S.Applications <- class {
         pools=null

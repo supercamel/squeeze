@@ -1,0 +1,66 @@
+name: Windows runtime
+on:
+  push:
+    branches: [test/windows-streaming]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cross-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: supercamel/sqgi
+          ref: d2ef163f4f557e9d50ce4c9dc436b7c51492d488
+          path: engine
+          persist-credentials: false
+      - name: Install MinGW and introspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-mingw-w64-x86-64 gobject-introspection libgirepository1.0-dev libnghttp2-dev
+      - name: Build Windows runtime and bindings
+        run: ./tests/windows-cross.sh engine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-runtime
+          retention-days: 1
+          path: |
+            build/windows/runtime
+            build/windows/*.dll
+            build/windows/*.typelib
+  native:
+    needs: cross-build
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-runtime
+          path: build/windows
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure Windows runtime
+        shell: pwsh
+        run: |
+          python -m pip install -r tests/requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $b = (Resolve-Path build/windows).Path
+          "$b" >> $env:GITHUB_PATH
+          "$b\runtime" >> $env:GITHUB_PATH
+          "GI_TYPELIB_PATH=$b;$b\runtime\girepository-1.0" >> $env:GITHUB_ENV
+          "GIO_MODULE_DIR=$b\runtime\modules" >> $env:GITHUB_ENV
+          "GIO_USE_TLS=openssl" >> $env:GITHUB_ENV
+          "SQGI_JIT=0" >> $env:GITHUB_ENV
+      - name: Verify production refusal outside AppContainer
+        run: sqgi tests/windows-containment.nut
+      - name: Test native workers and HTTP protocols
+        run: python tests/run.py --workers --http2

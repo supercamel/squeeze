@@ -206,6 +206,7 @@ return function(S) {
         body=""
         producer=null
         streamLength=null
+        download=false
         secure=false
         issuedCookies=null
         charge=null
@@ -245,7 +246,25 @@ return function(S) {
             if (project) projected=encoded
             return bytes(encoded,"application/json")
         }
-        function checkPolicy() {
+        function checkPolicy(downloadBytes=null) {
+            if (downloadBytes!=null) {
+                if (code!=200 && code!=206) {
+                    if (producer || body.len()) throw "unexpected download body"
+                    return
+                }
+                local n=producer?streamLength:body.len(), mime=null
+                foreach (pair in headers) {
+                    local name=pair[0].tolower()
+                    if (name=="content-type") mime=pair[1]
+                    if (name=="content-disposition" || name=="content-encoding")
+                        throw "reserved download header"
+                }
+                if (mime!="application/octet-stream" || typeof n!="integer" || n<0 ||
+                    n>downloadBytes || (producer && body.len())) throw "invalid download"
+                header("Content-Disposition","attachment")
+                download=true
+                return
+            }
             if (!project && !strict) return
             if (producer) throw "unexpected response stream"
             if (!body.len()) return

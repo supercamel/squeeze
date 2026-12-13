@@ -45,9 +45,15 @@ return function(S) {
                 S.fail(503)
             }
             local timeout=sqgi.Task(), source=null, deadline=GLib.get_monotonic_time()+ms*1000
+            local state={download=false,complete=false,gate=null}
             local expire=function() {
                 req.cancelled=true
                 timeout.reject({httpError=503})
+                if (state.gate) {
+                    local gate=state.gate
+                    state.gate=null
+                    gate.reject("download cancelled")
+                }
             }
             source=sqgi.timeout_add(ms,function() {
                 source=null
@@ -60,7 +66,7 @@ return function(S) {
                 source=null
                 expire()
             }
-            waiting[req]<-{id=id,cancel=cancel}
+            waiting[req]<-{id=id,cancel=cancel,state=state}
             try {await sqgi.race([charge.hold(run),timeout])}
             catch (e) {
                 delete waiting[req]
@@ -72,9 +78,74 @@ return function(S) {
             if (GLib.get_monotonic_time()>=deadline) req.cancelled=true
             if (req.cancelled) S.fail(503)
         }
+        // Only wake producers after leaving the codec. Completing a task can
+        // run Squirrel callbacks immediately and mutate the waiting table.
+        function notifyDownloads() {
+            local ready=[]
+            foreach (_,job in waiting) {
+                if (!job.state.download || job.state.complete) continue
+                local credit=codec.download_state(job.id)
+                if (credit<0) ready.append(job.cancel)
+                else if (credit && job.state.gate) {
+                    local gate=job.state.gate
+                    job.state.gate=null
+                    ready.append(@() gate.resolve(true))
+                }
+            }
+            foreach (wake in ready) wake()
+        }
+        // Delay commitment until the first nonempty write. A producer that
+        // fails before that point can still return a regular HTTP error.
+        async function sendStream(id,req,res,charge,head) {
+            local job=waiting[req].state, left=res.streamLength, mux=this
+            local native=codec, owner=server, busy=false, closed=false, chunks=0
+            local fixed=res.download
+            local write=async function(data) {
+                if (busy || closed || req.cancelled || typeof data!="string" ||
+                    (left!=null && data.len()>left) || data.len()>owner.limits.responseBytes)
+                    throw "invalid stream chunk"
+                if (!data.len()) return
+                if (!fixed && ++chunks>owner.limits.chunks) throw "stream too large"
+                busy=true
+                charge.output(data.len())
+                owner.rates.payload(charge.ip,"download",data.len())
+                if (!job.download) {
+                    local started=fixed?native.begin_download(id,head,left):native.begin_stream(id,head)
+                    if (!started) S.fail(503)
+                    job.download=true
+                }
+                if (!native.write_download(id,GLib.Bytes.new(data))) S.fail(503)
+                if (left!=null) left-=data.len()
+                if (fixed && !left) job.complete=true
+                else {
+                    await mux.flush()
+                    if (closed || req.cancelled) throw "stream closed"
+                    if (native.download_state(id)==0) {
+                        job.gate=sqgi.Task()
+                        await job.gate
+                    }
+                    if (req.cancelled || native.download_state(id)!=1) throw "stream closed"
+                }
+                charge.output(0)
+                busy=false
+            }
+            try {
+                await res.producer(write)
+                closed=true
+                if (busy || left) throw "incomplete stream"
+                if (job.download && !fixed) {
+                    if (req.cancelled || !native.finish_stream(id)) S.fail(503)
+                    job.complete=true
+                }
+            } catch (e) {
+                closed=true
+                if (job.gate) job.gate.reject("stream interrupted")
+                throw e
+            }
+        }
         async function flush() {
             if (flushing || stopped) return
-            if (!conn) {codec.step(false); return}
+            if (!conn) {codec.step(false); notifyDownloads(); return}
             flushing=true
             try {
                 while (!conn.expired) {
@@ -84,6 +155,7 @@ return function(S) {
                 }
             } catch (e) {flushing=false; throw e}
             flushing=false
+            notifyDownloads()
         }
         async function dispatch(id) {
             local lim=server.limits, head=null, body=""
@@ -112,48 +184,32 @@ return function(S) {
                     local deadline=GLib.get_monotonic_time()+plan.handlerMs*1000
                     await bounded(id,req,plan.handlerMs,charge,@() owner.dispatch(req,res,plan.choice,deadline))
                 }
-                if (res.producer && !headOnly) {
-                    // The native codecs take one bounded buffer per response.
-                    local promised=res.streamLength
-                    if (promised!=null && (typeof promised!="integer" || promised<0 ||
-                        promised>lim.responseBytes)) throw "invalid response stream"
-                    local parts=[], remaining=lim.responseBytes
-                    local write=async function(data) {
-                        if (req.cancelled || parts==null || typeof data!="string") throw "invalid stream chunk"
-                        if (!data.len()) return
-                        if (data.len()>remaining || parts.len()>=lim.chunks) throw "stream too large"
-                        charge.output(lim.responseBytes-remaining+data.len())
-                        remaining-=data.len()
-                        parts.append(data)
-                    }
-                    try {await bounded(id,req,lim.writeMs,charge,@() owner.withProducer(charge.ip,@() res.producer(write)))}
-                    catch (e) {parts=null; throw e}
-                    if (promised!=null && promised!=lim.responseBytes-remaining) {
-                        parts=null
-                        throw "stream length mismatch"
-                    }
-                    res.body=S.concat(parts)
-                    parts=null
-                    res.producer=null
-                    res.streamLength=null
-                }
                 charge.output(res.body.len())
                 plan.policy.apply(res,plan)
                 if (conn && conn.altSvc) res.header("Alt-Svc",conn.altSvc)
-                // HEAD skips the producer. Retain it as the indication that
-                // the representation's length is unknown.
                 head=S.serialize(res,"HTTP/1.1",true,lim,true)
-                if (!headOnly) {
+                if (res.producer && !headOnly) {
+                    local mux=this
+                    await bounded(id,req,lim.writeMs,charge,@() owner.withProducer(charge.ip,
+                        @() mux.sendStream(id,req,res,charge,head)))
+                } else if (!headOnly) {
                     server.rates.payload(charge.ip,"download",res.body.len())
                     body=res.body
                 }
-            } catch (e) {failure=e;head=null;body=""}
+            } catch (e) {
+                if (res.producer && !stopped && !codec.is_pending(id)) codec.cancel_download(id)
+                failure=e;head=null;body=""
+            }
             charge.release()
             // The peer may refill a stream as soon as its reply is visible,
             // before flush or a Task completion callback gets another turn.
             // Queued bytes remain charged separately by the codec.
             --pending
-            if (!stopped && (!conn || !conn.expired) && codec.is_pending(id)) {
+            if (!stopped && (!conn || !conn.expired) && !codec.is_pending(id)) {
+                if (res.producer) await flush()
+                return
+            }
+            if (!stopped && (!conn || !conn.expired)) {
                 if (head==null) head=server.errorHead(S.errorCode(failure),failure,true,true)
                 // Preserve the baseline error policy and avoid a GI copy
                 // when admission into the native response queue would fail.
@@ -175,7 +231,8 @@ return function(S) {
             // A reset or expired QUIC peer can remove a single stream while
             // its application code is suspended. Leave siblings undisturbed.
             local gone=[]
-            foreach (_,job in waiting) if (!codec.is_pending(job.id)) gone.append(job)
+            notifyDownloads()
+            foreach (_,job in waiting) if (!job.state.download && !codec.is_pending(job.id)) gone.append(job)
             foreach (job in gone) job.cancel()
             while (!stopped) {
                 local id=codec.next()

@@ -1,6 +1,7 @@
 // Public loopback example. The supervisor selects the production profile.
 return function(app,settings,files) {
     app.allow_hosts(["localhost:8082","127.0.0.1:8082"])
+    app.get("/bulletin",{public=true,bodyBytes=0,downloadBytes=4096},files.bulletin)
     app.get("/health",{
         public=true,bodyBytes=0,
         output={type="object",fields={available="bool"}}

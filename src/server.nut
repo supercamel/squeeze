@@ -14,6 +14,7 @@ return function(S) {
     local OpenFile=class {
         input=null
         cap=0
+        size=0
         pending=null
         closing=false
         constructor(path,maxBytes) {
@@ -28,6 +29,7 @@ return function(S) {
                 local opened=input.query_info(keys,null)
                 if (opened.get_file_type()!=Gio.FileType.regular || !input.can_seek() ||
                     opened.get_size()>cap) throw "unexpected file"
+                size=opened.get_size()
                 // On Windows GIO can report different volume IDs for the
                 // handle and pathname. Compare two pathname observations
                 // there. The configured file and its directory must be trusted.
@@ -73,6 +75,53 @@ return function(S) {
                 try {input.close(null)} catch (_) {}
                 input=null
             }
+        }
+    }
+    // One descriptor per immutable file. Serialize each seek/read pair, never
+    // a network write. Every producer keeps its own logical offset.
+    local Download=class extends OpenFile {
+        async function piece(req,offset,count) {
+            local prior=pending, turn=sqgi.Task(), data=null
+            pending=turn
+            if (prior) await prior
+            try {
+                if (!closing && !req.cancelled && input.seek(offset,GLib.SeekType.set,null)) {
+                    local chunk=await input.read_bytes_async(count,0)
+                    if (chunk.get_size()) data=chunk.get_data()
+                }
+            } catch (_) {}
+            if (pending==turn) {
+                pending=null
+                if (closing) close()
+            }
+            turn.resolve(null)
+            if (data==null || req.cancelled) throw "download interrupted"
+            return data
+        }
+        function serve(req,res,width) {
+            if (closing) S.fail(503)
+            local start=0, length=size, h=req.headers, file=this
+            res.header("Accept-Ranges","bytes")
+            // No validator is promised. An If-Range requires a full response.
+            if (req.method=="GET" && "range" in h && !("if-range" in h)) {
+                local r
+                try {r=S.byteRange(h.range,size)}
+                catch (_) {return res.status(416).header("Content-Range","bytes */"+size)}
+                if (r) {
+                    start=r[0]
+                    length=r[1]-start+1
+                    res.status(206).header("Content-Range","bytes "+start+"-"+r[1]+"/"+size)
+                }
+            }
+            return res.stream(async function(write) {
+                local pos=start, left=length
+                while (left) {
+                    local data=await file.piece(req,pos,min(width,left))
+                    await write(data)
+                    pos+=data.len()
+                    left-=data.len()
+                }
+            },"application/octet-stream",length)
         }
     }
     // Startup only. Never put file contents on the supervisor's pipe.
@@ -254,12 +303,25 @@ return function(S) {
             files.append(source)
             return source
         }
+        function open_download(path,maxBytes) {
+            checkString(path)
+            if (stopping || services.len() || typeof maxBytes!="integer" || maxBytes<1 ||
+                maxBytes>1073741824) throw "invalid file configuration"
+            local source=Download(path,maxBytes)
+            local width=min(32768,min(limits.responseBytes,min(limits.outputBytes,limits.outputBytesPerIp)))
+            width=min(width,limits.codecBytes)
+            files.append(source)
+            return @(req,res) source.serve(req,res,width)
+        }
         function route(method,path,options,handler=null) {
             configure()
             if (handler==null) {handler=options;options={}}
             if (typeof handler!="function") throw "invalid route handler"
             if (!S.token(method) || !path.len()) throw "invalid route"
-            routes.append({method=method,path=path,handler=handler,policy=S.RoutePolicy(options,limits)})
+            local policy=S.RoutePolicy(options,limits)
+            if (policy.downloadBytes && (method!="GET" || policy.bodyBytes))
+                throw "downloads require GET and bodyBytes=0"
+            routes.append({method=method,path=path,handler=handler,policy=policy})
             return this
         }
         function get(path,options,handler=null) {return route("GET",path,options,handler)}
@@ -429,7 +491,7 @@ return function(S) {
                     policy.decode(req)
                 }
                 route=await invoke(req,res,choice,deadline)
-                res.checkPolicy()
+                res.checkPolicy(choice && choice.route?choice.route.policy.downloadBytes:null)
             }
             catch (e) {releaseHandler(ip); throw e}
             releaseHandler(ip)
@@ -696,7 +758,7 @@ return function(S) {
             if (strict) {
                 if (!hosts && !loopbackHosts) throw "production requires explicit hosts"
                 if (!defaultSecurity) throw "production requires default browser policy"
-                if (requireManaged && !managed) throw "production requires a pinned preloaded application"
+                if (requireManaged && !managed) throw "production requires a pinned managed application"
             }
             if (ip.get_is_any() && hosts==null) throw "call allow_hosts before binding a wildcard address"
             if (!tls && !ip.get_is_loopback() && !browser.allowPublicHttp)

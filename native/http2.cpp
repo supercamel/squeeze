@@ -55,11 +55,28 @@ struct H2 final : Codec {
         auto i=h.messages.find(id);
         if (i==h.messages.end()) return NGHTTP2_ERR_TEMPORAL_CALLBACK_FAILURE;
         auto &r=i->second;
+        if (r.wants_data() && r.body.empty()) {
+            r.deferred=true;
+            return NGHTTP2_ERR_DEFERRED;
+        }
         n=std::min(n,r.body.size()-r.sent);
         memcpy(dst,r.body.data()+r.sent,n);
         r.sent+=n;
-        if (r.sent==r.body.size()) *flags|=NGHTTP2_DATA_FLAG_EOF;
+        if (r.sent==r.body.size()) {
+            if (!r.wants_data()) *flags|=NGHTTP2_DATA_FLAG_EOF;
+            else { r.clear_body(); r.sent=0; }
+        }
         return n;
+    }
+    bool resume(int64_t id) override {
+        auto &r=messages.at(id);
+        if (!r.deferred) return true;
+        r.deferred=false;
+        return nghttp2_session_resume_data(session,id)==0;
+    }
+    void cancel(int64_t id) override {
+        nghttp2_submit_rst_stream(session,0,id,NGHTTP2_CANCEL);
+        discard(id);
     }
     bool start() {
         nghttp2_session_callbacks *cb=nullptr;
@@ -111,7 +128,7 @@ struct H2 final : Codec {
         nghttp2_data_provider provider{};
         provider.read_callback=read;
         return !nghttp2_submit_response(session,id,fields.data(),fields.size(),
-                                       messages.at(id).body.empty()?nullptr:&provider);
+                                       messages.at(id).body.empty() && !messages.at(id).wants_data()?nullptr:&provider);
     }
 };
 }

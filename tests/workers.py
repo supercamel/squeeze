@@ -275,6 +275,29 @@ class Workers(unittest.TestCase):
                             self.assertEqual((reply.status, reply.read()), expected)
                     finally:
                         conn.close()
+                asset = dependency.read_bytes()
+                for method, selection, status, expected in [
+                    ("GET", None, 200, asset), ("HEAD", None, 200, b""),
+                    ("GET", "bytes=4000-24000", 206, asset[4000:24001]),
+                    ("GET", "bytes=-17", 206, asset[-17:]),
+                    ("GET", "bytes=99999-", 416, b""),
+                ]:
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
+                    try:
+                        headers = {"Host": "localhost", "Connection": "close"}
+                        if selection:
+                            headers["Range"] = selection
+                        conn.request(method, "/asset", headers=headers)
+                        with conn.getresponse() as reply:
+                            self.assertEqual(reply.status, status)
+                            if status != 416:
+                                self.assertEqual(reply.getheader("Content-Disposition"), "attachment")
+                                self.assertEqual(reply.getheader("Content-Type"), "application/octet-stream")
+                                size = len(asset) if method == "HEAD" else len(expected)
+                                self.assertEqual(int(reply.getheader("Content-Length")), size)
+                            self.assertEqual(reply.read(), expected)
+                    finally:
+                        conn.close()
                 dependency.write_bytes(b"updated")
                 os.kill(pid, signal.SIGKILL)
                 self.assertTrue(select.select([self.proc.stdout], [], [], 6)[0], "replacement quarantine")

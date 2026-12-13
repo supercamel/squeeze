@@ -44,6 +44,8 @@ foreach (v in [{},{path=script},{maxBytes=1},{path=script,maxBytes=0},{path=scri
     reject({limits={responseBytes=8},files={a=v}},"invalid application file limit")
 reject({files={a={path=script+".missing",maxBytes=5}}},"application needs a regular file")
 reject({files={a={path=script,maxBytes=5,other=true}}},"unknown application option")
+reject({files={a={path=script,maxBytes=32,stream=1}}},"invalid file mode")
+reject({files={a={path=script,maxBytes=1073741825,stream=true}}},"invalid application file limit")
 T.section("application budgets, dependencies and data sources")
 foreach (k in ["connections","handlers","handshakes","webSockets","bodyReaders",
               "producers","requestBytes","outputBytes","codecBytes"]) {

@@ -5,6 +5,7 @@ return function(app,settings,files) {
     local consumed=false
     try {app.take_secret("fixture")} catch (_) {consumed=true}
     if (!consumed) throw "unexpected second read"
+    app.get("/asset",{public=true,bodyBytes=0,downloadBytes=131072},files.asset)
     local channel=app.upstream("service")
     app.get("/",{public=true,bodyBytes=0,output={type="object",fields={ok="bool"}}},
         async function(req,res) {

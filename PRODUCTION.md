@@ -1,6 +1,6 @@
 # Production profile and access policies
 
-Use the profile for a small JSON service that can run with preopened resources. The complete profile requires Linux, an unprivileged account, SqGuard and a managed TCP worker pool. Windows supports the portable route, JSON, WebSocket, integrity, secret, budget and quarantine controls. It rejects the production profile and restricted upstream configuration because the Linux syscall filter is unavailable.
+Use this profile for services that can run with preopened resources, including JSON APIs and binary downloads. The complete profile requires Linux, an unprivileged account, SqGuard and a managed TCP worker pool. Windows supports the portable route, JSON, WebSocket, integrity, secret, budget and quarantine controls. It rejects the production profile and restricted upstream configuration because the Linux syscall filter is unavailable.
 
 ## Run the example
 
@@ -11,15 +11,16 @@ make guard
 ./tools/run-sqgi examples/production.nut
 ```
 
-In another terminal, try both public routes.
+In another terminal, try the public routes.
 
 ```sh
 curl http://127.0.0.1:8082/health
+curl --range 0-2 http://127.0.0.1:8082/bulletin
 curl -H 'Origin: http://127.0.0.1:8082' -H 'Content-Type: application/json' \
      --data '{"a":30,"b":12}' http://127.0.0.1:8082/sum
 ```
 
-The second request returns `{"sum":42}`. An extra input field yields 400. The [supervisor](examples/production.nut) pins the exact bytes of the [application module](examples/apps/strict.nut). After reviewing a change to that module, update the configured digest using `sha256sum examples/apps/strict.nut`. Line ending changes affect the digest.
+The range request returns `The`. The sum request returns `{"sum":42}`. An extra input field yields 400. The [supervisor](examples/production.nut) pins the exact bytes of the [application module](examples/apps/strict.nut). After reviewing a change to that module, update the configured digest using `sha256sum examples/apps/strict.nut`. Line ending changes affect the digest.
 
 ## What startup enforces
 
@@ -27,10 +28,34 @@ Production is the default for `S.Applications().add(name,spec)` and `S.Server()`
 
 - Use `app.allow_hosts([...])` with explicit authorities, including ports where appropriate. For a loopback-only listener, `app.allow_loopback()` accepts the bound address and localhost at its actual port, including an ephemeral port. Off loopback, configure HTTPS. Use the default browser policy. Strict cookies require Secure, HttpOnly and SameSite Lax or Strict.
 - Declare each HTTP and WebSocket route as public or authenticated. Supply a provider when any route requires authentication. WebSockets require same-origin checks.
-- Declare `bodyBytes=0` or an input schema on every HTTP route. A nonempty JSON response requires a declared output schema. A route without an output schema can return plain text or an empty body. Streams are unavailable in this profile. Response mismatches fail at request time with a generic 500.
+- Declare `bodyBytes=0` or an input schema on every HTTP route. A nonempty JSON response requires a declared output schema. Routes without an output contract can return plain text or an empty body. Declare `downloadBytes` for binary downloads. Contract mismatches detected before writing headers return a generic 500.
 - Finish configuring routes, hooks, authentication, hosts and browser policy before serving. A failed registration leaves the worker unready. Check `apps.status(name)` for readiness, restarts and paused slots.
 
-### Explicit alternatives
+## Bounded downloads
+
+The [demo supervisor](examples/production.nut) supplies this entry in the application specification. Each worker opens the file once before lockdown.
+
+```squirrel
+files={bulletin={path=dir+"/apps/bulletin.txt",maxBytes=4096,stream=true}}
+```
+
+Register the resulting handler in the [application module](examples/apps/strict.nut).
+
+```squirrel
+app.get("/bulletin",{public=true,bodyBytes=0,downloadBytes=4096},files.bulletin)
+```
+
+Use trusted, immutable regular files. Keep the containing directories under publisher control. The worker records the size at startup and keeps a single descriptor per file. Replace files atomically and recycle workers for updates. Modifying an open file in place can mix representations or interrupt an active transfer. The file handler seeks and reads one chunk at a time, releasing the shared descriptor for other readers before waiting for the client. No request parameter selects a filesystem path.
+
+- `maxBytes` bounds the startup file size. `downloadBytes` bounds the selected response length. Both take integer values from 1 through 1 GiB. Set them to the same value for ordinary file routes.
+- Declare GET with `bodyBytes=0` and either public or authenticated access. The route cannot also declare a JSON output schema. The server sets `Content-Disposition: attachment` and requires `application/octet-stream`. The default cache policy remains `no-store`.
+- HEAD returns the full length without starting the producer. GET supports a single byte range. Unsatisfiable offsets return 416. Multiple ranges and If-Range fall back to a full response because this handler supplies no validator.
+- For generated data, use `res.bytes(data)` for small responses or `res.stream(producer,"application/octet-stream",length)` for a known length. Await each `write(chunk)`. Stop on cancellation or any write error. Stream producers must supply exactly the declared number of bytes. Once output starts, a failed transfer closes HTTP/1 or resets the affected HTTP/2 or HTTP/3 stream.
+- `responseBytes` limits each individual write and any fully buffered body. The preopened handler writes at most 32 KiB per chunk and respects smaller configured buffer limits. Producer slots, output budgets, rate limits and the write deadline still apply. Size `writeMs` for the whole transfer.
+
+Rebuild the SqMux library and typelib together for incremental HTTP/2 and HTTP/3 downloads. The managed profile supports HTTP/1 and HTTP/2. Direct HTTP/3 requires a standalone listener. Generic streams without a download contract retain the development profile's buffering rules.
+
+## Explicit alternatives
 
 | Entry point | HTTP policy | Worker controls |
 |---|---|---|

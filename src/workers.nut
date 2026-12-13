@@ -111,7 +111,9 @@ return function(S) {
         local config=tls==null?null:app.tlsConfig(tls)
         if (setup) {
             if (policy!=null) S.lockdown(policy)
-            app.managed=policy=="preloaded" && setup.pinned
+            // Windows receive() installed a one-process job and workerSetup
+            // verified the AppContainer. Linux installed the preloaded filter.
+            app.managed=setup.production && setup.pinned && (windows || policy=="preloaded")
             local register=setup.register
             local result=register(app,setup.settings,setup.files)
             app.secrets=null
@@ -180,8 +182,8 @@ return function(S) {
         local env=["SQUEEZE_WORKER=1"]
         if (sandbox) {
             env.append("SQUEEZE_LINUX_SANDBOX="+sandbox)
-            env.append("SQGI_JIT=0") // Keep LLVM out of the restricted runtime.
         }
+        if (sandbox || windows) env.append("SQGI_JIT=0")
         if (windows) {
             foreach (key in ["SystemRoot","WINDIR","TEMP","TMP"]) {
                 local value=GLib.getenv(key)

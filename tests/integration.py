@@ -137,10 +137,10 @@ class Fixture(unittest.TestCase):
                 self.fail(f"{stage} did not reach {active}")
             time.sleep(.01)
 
-    def wait_for_buffers(self, *, readers=0, incoming=0, native=0):
+    def wait_for_buffers(self, *, readers=0, incoming=0, native=0, outgoing=0):
         deadline = time.monotonic() + 2
-        expected = dict(requestBytes=incoming, outputBytes=0, uploadPeers=int(bool(incoming)),
-                        downloadPeers=0, codecBytes=native)
+        expected = dict(requestBytes=incoming, outputBytes=outgoing, uploadPeers=int(bool(incoming)),
+                        downloadPeers=int(bool(outgoing)), codecBytes=native)
         while True:
             stats = self.work_stats()
             if stats["bodyReaders"]["active"] == readers and stats["buffers"] == expected:

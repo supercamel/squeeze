@@ -56,6 +56,13 @@ def batches():
         (b'{"x":"ok"}', b"200", b"ok"), (b'{"x":1,"y":2}', b"413", b""),
         (b'{"x":}', b"400", b""), (b" " * 25, b"413", b"")]]
     yield checked
+    download = list(checked)
+    download[2] = (b"GET", b"/download", b"", b"200", b"abc\x00" * 40960)
+    yield download
+    for path in (b"/live", b"/known"):
+        generic = list(checked)
+        generic[2] = (b"GET", path, b"", b"200", b"abc\x00" * 24576)
+        yield generic
     for turn in range(15 if os.getenv("SQUEEZE_LONG") == "1" else 2):
         cases = list(CASES)
         if turn == 1:
@@ -80,6 +87,13 @@ class ModernFixture(Fixture):
     def check_headers(self, event, expected, path):
         fields = dict(event.headers)
         self.assertEqual(fields[b":status"], expected, (path, event.stream_id))
+        if path == b"/live":
+            self.assertNotIn(b"content-length", fields)
+        if path == b"/known":
+            self.assertEqual(fields[b"content-length"], b"98304")
+        if path == b"/download":
+            self.assertEqual(fields[b"content-length"], b"163840")
+            self.assertEqual(fields[b"content-disposition"], b"attachment")
         self.assertNotIn(b"x-original", fields)
         self.assertEqual(fields[b"strict-transport-security"], b"max-age=31536000")
         self.assertEqual(fields[b"x-frame-options"], b"DENY")
@@ -261,6 +275,50 @@ class HTTP2(ModernFixture):
                         self.assertEqual(event.stream_id, 3)
                         return
                 sock.sendall(conn.data_to_send())
+
+    def test_incomplete_download(self):
+        with self.connect(True) as sock:
+            conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+            conn.initiate_connection()
+            for stream_id, path in [(1, b"/short-download"), (3, b"/")]:
+                conn.send_headers(stream_id, headers(b"GET", path, b""), end_stream=True)
+            sock.sendall(conn.data_to_send())
+            done, reset = [], []
+            while not (done and reset):
+                data = sock.recv(65536)
+                self.assertTrue(data)
+                for event in conn.receive_data(data):
+                    if isinstance(event, h2.events.StreamReset):
+                        reset.append((event.stream_id, event.error_code))
+                    if isinstance(event, h2.events.StreamEnded):
+                        done.append(event.stream_id)
+            self.assertEqual(done, [3])
+            self.assertEqual(reset, [(1, 8)])
+            self.wait_for_buffers()
+
+    def test_download_backpressure(self):
+        # The client grants no DATA credit. Only one 8 KiB chunk may be queued.
+        with self.connect(True) as sock:
+            conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+            conn.initiate_connection()
+            conn.update_settings({h2.settings.SettingCodes.INITIAL_WINDOW_SIZE: 0})
+            sock.sendall(conn.data_to_send())
+            for stream_id in range(1, 10, 2):
+                path, size = (b"/download", 8192) if stream_id % 4 == 1 else (b"/live", 24576)
+                conn.send_headers(stream_id, headers(b"GET", path, b""), end_stream=True)
+                sock.sendall(conn.data_to_send())
+                while True:
+                    data = sock.recv(65536)
+                    self.assertTrue(data)
+                    events = conn.receive_data(data)
+                    if any(isinstance(e, h2.events.ResponseReceived) for e in events):
+                        break
+                self.wait_for_buffers(native=size, outgoing=size)
+                self.assertEqual(self.work_stats()["producers"]["active"], 1)
+                conn.reset_stream(stream_id)
+                sock.sendall(conn.data_to_send())
+                self.wait_for_buffers()
+                self.assertEqual(self.work_stats()["producers"]["active"], 0)
 
     def test_stream_cancellation(self):
         with self.connect(True) as sock:
@@ -470,6 +528,12 @@ class HTTP3(ModernFixture):
                 self.assertEqual(set(order), set(expected))
                 self.assertEqual(expected, received)
                 self.assertLess(order.index(fast), order.index(delayed))
+            stream = client._quic.get_next_available_stream_id()
+            client.http.send_headers(stream, headers(b"GET", b"/short-download", b""), end_stream=True)
+            client.transmit()
+            reset = await asyncio.wait_for(client.resets.get(), 3)
+            self.assertEqual((reset.stream_id, reset.error_code), (stream, 0x10C))
+            await asyncio.to_thread(self.wait_for_buffers)
 
 
 if __name__ == "__main__":

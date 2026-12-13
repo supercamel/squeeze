@@ -185,7 +185,7 @@ GBytes *sq_mux_session_take_body(SqMuxSession *self,gint64 id) {
     r->taken=true;
     return bytes;
 }
-gboolean sq_mux_session_respond(SqMuxSession *self,gint64 id,const gchar *header,GBytes *body) {
+static gboolean respond(SqMuxSession *self,gint64 id,const gchar *header,GBytes *body,guint length,bool open_ended=false) {
     if (!self->codec) return false;
     auto &codec=*self->codec;
     auto it=codec.messages.find(id);
@@ -207,15 +207,64 @@ gboolean sq_mux_session_respond(SqMuxSession *self,gint64 id,const gchar *header
         fields.emplace_back(k,raw.substr(sep+2,end-sep-2));
         pos=end;
     }
-    gsize n;
-    auto p=static_cast<const char*>(g_bytes_get_data(body,&n));
+    gsize n=0;
+    auto p=body?static_cast<const char*>(g_bytes_get_data(body,&n)):nullptr;
     auto &r=it->second;
     r.clear_body();
     // Queued responses compete with uploads for the same pool. Never send
     // the original headers if its representation could not be queued.
     if (!r.append(p,n))
         fields={{":status","503"},{"cache-control","no-store"},{"content-length","0"}};
+    r.remaining=length;
+    r.open_ended=open_ended;
+    r.downloading=r.wants_data();
     r.started=g_get_monotonic_time();
     r.answered=true;
-    return codec.respond(id,fields);
+    if (codec.respond(id,fields)) return true;
+    codec.cancel(id);
+    return false;
+}
+gboolean sq_mux_session_respond(SqMuxSession *self,gint64 id,const gchar *header,GBytes *body) {
+    return body && respond(self,id,header,body,0);
+}
+gboolean sq_mux_session_begin_download(SqMuxSession *self,gint64 id,const gchar *header,guint length) {
+    return length && respond(self,id,header,nullptr,length);
+}
+gboolean sq_mux_session_begin_stream(SqMuxSession *self,gint64 id,const gchar *header) {
+    return respond(self,id,header,nullptr,0,true);
+}
+// -1 means closed or complete, 0 means backpressure, 1 accepts one chunk.
+gint sq_mux_session_download_state(SqMuxSession *self,gint64 id) {
+    if (!self->codec) return -1;
+    auto &messages=self->codec->messages;
+    auto it=messages.find(id);
+    if (it==messages.end() || !it->second.wants_data()) return -1;
+    return it->second.body.empty()?1:0;
+}
+gboolean sq_mux_session_write_download(SqMuxSession *self,gint64 id,GBytes *chunk) {
+    if (!chunk || sq_mux_session_download_state(self,id)!=1) return false;
+    auto &r=self->codec->messages.at(id);
+    gsize n;
+    auto data=g_bytes_get_data(chunk,&n);
+    if (!n || (!r.open_ended && n>r.remaining) || !r.append(data,n)) return false;
+    if (!r.open_ended) r.remaining-=n;
+    if (self->codec->resume(id)) return true;
+    self->codec->cancel(id);
+    return false;
+}
+gboolean sq_mux_session_finish_stream(SqMuxSession *self,gint64 id) {
+    if (sq_mux_session_download_state(self,id)!=1) return false;
+    auto &r=self->codec->messages.at(id);
+    if (!r.open_ended) return false;
+    r.open_ended=false;
+    if (self->codec->resume(id)) return true;
+    self->codec->cancel(id);
+    return false;
+}
+void sq_mux_session_cancel_download(SqMuxSession *self,gint64 id) {
+    // Even the final chunk can be queued behind a closed flow window.
+    if (!self->codec) return;
+    auto &messages=self->codec->messages;
+    auto it=messages.find(id);
+    if (it!=messages.end() && it->second.downloading) self->codec->cancel(id);
 }

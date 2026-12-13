@@ -25,7 +25,29 @@ local Codec=class {
     function next() {return queue.len()?queue.remove(0):-1}
     function head(id) {return inputs[id].head}
     function peer_ip(id) {return "127.0.0.1"}
-    function is_pending(id) {return (id in inputs) && !(id in results)}
+    function is_pending(id) {return (id in inputs) && !(id in results) && !("output" in inputs[id])}
+    function begin_stream(id,header) {
+        if (!is_pending(id)) return false
+        inputs[id].output<-{head=header,body=""}
+        return true
+    }
+    function download_state(id) {
+        return (id in inputs) && "output" in inputs[id] && !(id in results)?1:-1
+    }
+    function write_download(id,data) {
+        if (download_state(id)!=1) return false
+        inputs[id].output.body+=data.get_data()
+        return true
+    }
+    function finish_stream(id) {
+        local out=inputs[id].output
+        return respond(id,out.head,GLib.Bytes.new(out.body))
+    }
+    function cancel_download(id) {
+        if (!(id in inputs) || !("output" in inputs[id])) return
+        if (!(id in results)) order.append(id)
+        results[id]<-{code=0,body="",reset=true}
+    }
     function body_size(id) {return inputs[id].data.len()}
     function take_body(id) {
         inputs[id].taken<-true
@@ -186,7 +208,7 @@ local suite=async function() {
             T.check(!app.handlers && mux.codec.order.len()==1,"no late reply")
         }
     }
-    T.section("buffered producer limits, no-op writes, and closed writers")
+    T.section("incremental producer limits, no-op writes, and closed writers")
     foreach (h2 in [true,false]) foreach (chunks in [1,2,3,4]) foreach (limit in [1,2,3,8]) {
         local app=S.DevelopmentServer({chunks=chunks,responseBytes=limit}), mux=makeMux(h2,app)
         local parts=[], lastWriter=null
@@ -199,13 +221,17 @@ local suite=async function() {
         local id=0
         foreach (p in [[],[""],["a"],["","a",""],["a","b"],["aa","bb","cc"],["ab","cd","ef","gh"],["abcdefgh","i"]]) {
             parts=p
-            local data=S.concat(p), nonempty=0
-            foreach (part in p) if (part.len()) ++nonempty
-            local valid=data.len()<=limit && nonempty<=chunks
+            local data=S.concat(p)
+            local accepted=0, valid=true
+            foreach (part in p) {
+                if (!part.len()) continue
+                if (part.len()>limit || accepted>=chunks) {valid=false;break}
+                ++accepted
+            }
             mux.codec.add(++id,"/produce")
             await mux.dispatch(mux.codec.next())
             local r=mux.codec.results[id]
-            T.check(r.code==(valid?200:500) && r.body==(valid?data:""),
+            T.check(r.code==(valid?200:accepted?0:500) && r.body==(valid?data:""),
                     "chunks="+chunks+" limit="+limit+" case="+id)
             local error=null
             try {await lastWriter("x")} catch(e) {error=e}
@@ -284,7 +310,7 @@ local suite=async function() {
         await T.until(@() mux.pending==0,"producer cancellation")
         T.check(captured.cancelled && !mux.waiting.len() && app.producers==1,"slot retained")
         if (stop) T.check(!mux.codec.results.len(),"shutdown suppresses reply")
-        else T.check(mux.codec.results[1].code==503 && mux.codec.results[1].body=="","deadline discards parts")
+        else T.check(mux.codec.results[1].reset,"deadline resets committed stream")
         local error=null
         try {await writer("late")} catch (e) {error=e}
         T.equal(error,"invalid stream chunk","closed writer")
@@ -305,7 +331,7 @@ local suite=async function() {
         mux.codec.add(1,"/","",method)
         await mux.dispatch(mux.codec.next())
         local result=mux.codec.results[1], ok=method=="HEAD" || size==3
-        T.equal(result.code,ok?200:500,"validate before queueing")
+        T.equal(result.code,ok?200:size<3?500:0,"length mismatch before or after commitment")
         T.equal(result.body,method=="GET" && ok?"abc":"","exact payload")
         if (ok) T.check(result.head.find("Content-Length: "+size+"\r\n")!=null,"declared size")
         if (method=="HEAD") T.check(!called,"no production on HEAD")
@@ -329,20 +355,21 @@ local suite=async function() {
         })
         held.codec.add(1,"/hold","","GET")
         held.drain()
-        await T.until(@() app.outputBytes==4,"reservation")
+        await T.until(@() stream?(("output" in held.codec.inputs[1]) &&
+            held.codec.inputs[1].output.body=="abcd" && !app.outputBytes):app.outputBytes==4,"reservation")
         other.codec.add(2,"/small","","GET")
         await other.dispatch(other.codec.next())
-        T.check(other.codec.results[2].code==429 && !other.codec.results[2].body.len(),"same IP")
+        T.equal(other.codec.results[2].code,stream?200:429,"only buffered data remains charged")
         other.codec.add(3,"/head","","HEAD")
         await other.dispatch(other.codec.next())
         T.check(!ran && other.codec.results[3].code==200 && !other.codec.results[3].body.len(),"original HEAD")
         local pipe=T.Pipe(["GET /small HTTP/1.1\r\nHost: test\r\n\r\n"])
         await app.handle(S.Stream(pipe,app.limits),null)
-        T.check(pipe.output().find("HTTP/1.1 429")==0 && app.outputBytes==4,"HTTP/1 shares quota")
+        T.check(pipe.output().find(stream?"HTTP/1.1 200":"HTTP/1.1 429")==0 && app.outputBytes==(stream?0:4),"HTTP/1 shares quota")
         if (cancel) {
             held.stop()
             await T.until(@() !held.pending,"cancelled exchange")
-            T.equal(app.outputBytes,4,"late task still charged")
+            T.equal(app.outputBytes,stream?0:4,"late task retains buffered data only")
         }
         gate.resolve(true)
         await T.until(@() !held.pending && !app.outputBytes,"last owner")
@@ -362,7 +389,7 @@ local suite=async function() {
         })
         mux.codec.add(1,"/","","GET")
         await mux.dispatch(mux.codec.next())
-        T.check(captured.cancelled && mux.codec.results[1].code==503 && !mux.codec.results[1].body.len()
+        T.check(captured.cancelled && mux.codec.results[1].code==(stream?0:503) && !mux.codec.results[1].body.len()
                 && !app.outputBytes && !app.handlers && !app.producers,"deadline")
     }
     T.section("connection end propagates to all pending handlers")

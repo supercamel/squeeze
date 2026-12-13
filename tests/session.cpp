@@ -298,6 +298,77 @@ void shared_budget() {
         check(!used(),"finalizer releases pending body");
     }
 }
+void incremental_downloads() {
+    context="one-chunk downloads";
+    Pair pair(43,4096);
+    auto *s=pair.server.get();
+    std::unique_ptr<SqMuxBudget,decltype(&g_object_unref)> pool(sq_mux_budget_new(8192),g_object_unref);
+    check(sq_mux_session_set_budget(s,pool.get()),"attach one chunk pool");
+    auto chunk=pattern(8192,33);
+    Bytes data(g_bytes_new(chunk.data(),chunk.size()),g_bytes_unref);
+    const char *head="HTTP/1.1 200 OK\r\nContent-Length: 131072\r\n\r\n";
+    for (int stop=0;stop<=16;++stop) {
+        auto id=pair.submit("");
+        pair.exchange();
+        check(sq_mux_session_next(s)==id,"ready for download");
+        check(sq_mux_session_begin_download(s,id,head,131072),"start");
+        check(!sq_mux_session_begin_download(s,id,head,131072),"only one start");
+        pair.exchange(); // DATA provider must defer until the first write.
+        std::string expected;
+        for (int i=0;i<stop;++i) {
+            check(sq_mux_session_download_state(s,id)==1,"next chunk allowed");
+            check(sq_mux_session_write_download(s,id,data.get()),"accept chunk");
+            check(sq_mux_budget_used(pool.get())==8192,"exact charge");
+            check(!sq_mux_session_write_download(s,id,data.get()),"no overlapping chunks");
+            pair.exchange();
+            expected+=chunk;
+            check(!sq_mux_budget_used(pool.get()),"chunk released");
+        }
+        if (stop<16) {
+            check(sq_mux_session_write_download(s,id,data.get()),"queue before cancel");
+            sq_mux_session_cancel_download(s,id);
+            sq_mux_session_cancel_download(s,id);
+            pair.exchange();
+            check(pair.transfers.at(id).error==NGHTTP2_CANCEL,"scoped cancellation");
+        } else check(!pair.transfers.at(id).error,"clean end");
+        check(pair.transfers.at(id).response==expected,"ordered bytes");
+        check(sq_mux_session_download_state(s,id)==-1,"terminal state");
+        check(!sq_mux_budget_used(pool.get()),"pool reusable");
+        pair.released(id);
+    }
+}
+
+void open_ended_streams() {
+    context="open-ended flow control";
+    Pair pair(101,2048);
+    auto *s=pair.server.get();
+    std::unique_ptr<SqMuxBudget,decltype(&g_object_unref)> pool(sq_mux_budget_new(4096),g_object_unref);
+    check(sq_mux_session_set_budget(s,pool.get()),"attach");
+    for (int count : {0,1,2,3,32,127}) {
+        auto id=pair.submit("");
+        pair.exchange();
+        check(sq_mux_session_next(s)==id,"claim");
+        check(sq_mux_session_begin_stream(s,id,"HTTP/1.1 200 OK\r\n\r\n"),"start");
+        pair.exchange();
+        std::string expected;
+        for (int i=0;i<count;++i) {
+            auto part=pattern(4096-i,i);
+            Bytes body(g_bytes_new(part.data(),part.size()),g_bytes_unref);
+            check(sq_mux_session_write_download(s,id,body.get()),"chunk");
+            check(!sq_mux_session_finish_stream(s,id),"must drain before FIN");
+            pair.exchange();
+            expected+=part;
+            check(pair.transfers.at(id).response==expected,"data arrives before FIN");
+            check(!pair.transfers.at(id).closes && !sq_mux_budget_used(pool.get()),"credit available");
+        }
+        check(sq_mux_session_finish_stream(s,id),"end stream");
+        check(!sq_mux_session_finish_stream(s,id),"no duplicate FIN");
+        pair.exchange();
+        check(!pair.transfers.at(id).error,"clean end");
+        pair.released(id);
+    }
+}
+
 void private_fields() {
     context="private response fields";
     Pair pair(19,4096);
@@ -345,6 +416,8 @@ int main() {
     large_transfers();
     stream_deadline();
     shared_budget();
+    incremental_downloads();
+    open_ended_streams();
     private_fields();
     std::cout<<"PASS "<<checks<<" native session checks\n";
 }

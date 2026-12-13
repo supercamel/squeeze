@@ -62,4 +62,11 @@ gint64 sq_mux_session_body_size(SqMuxSession *self, gint64 ticket);
 GBytes *sq_mux_session_take_body(SqMuxSession *self, gint64 ticket);
 gboolean sq_mux_session_respond(SqMuxSession *self, gint64 ticket,
                                 const gchar *header, GBytes *body);
+gboolean sq_mux_session_begin_download(SqMuxSession *self, gint64 ticket,
+                                        const gchar *header, guint length);
+gboolean sq_mux_session_begin_stream(SqMuxSession *self, gint64 ticket, const gchar *header);
+gboolean sq_mux_session_finish_stream(SqMuxSession *self, gint64 ticket);
+gint sq_mux_session_download_state(SqMuxSession *self, gint64 ticket);
+gboolean sq_mux_session_write_download(SqMuxSession *self, gint64 ticket, GBytes *chunk);
+void sq_mux_session_cancel_download(SqMuxSession *self, gint64 ticket);
 G_END_DECLS
