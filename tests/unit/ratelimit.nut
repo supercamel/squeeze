@@ -77,6 +77,12 @@ local suite=async function() {
     now=5000000
     T.equal(choice(r,"d"),0,"reclaimed oldest")
     T.check(r.stats().trackedPeers==2 && r.stats().expired==2 && r.stats().tableFull==1,"bounded state")
+    now=5500000
+    T.equal(choice(r,"d"),0,"touch most recent peer")
+    now=10000000
+    T.equal(r.stats().trackedPeers,1,"most recent touch extends lifetime")
+    now=10500000
+    T.equal(r.stats().trackedPeers,0,"last peer expires on time")
     now=0
     r=S.RateLimiter({maxPeers=40,idleMs=1,requestsPerIp={rate=1,burst=1,periodMs=60000}},clock)
     for (local i=0;i<40;++i) T.equal(choice(r,"p"+i),0,i)

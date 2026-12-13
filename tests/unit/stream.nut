@@ -66,6 +66,20 @@ local suite=async function() {
         T.equal(conn.raw.output(),"HTTP/1.1 100 Continue\r\n\r\n","interim response")
         conn.disarm()
     }
+    T.section("complete and fragmented header blocks follow the same byte rules")
+    foreach (byte in [0,1,8,10,11,12,13,14,31,127,128,255]) {
+        local bad=post+"X-Field: left"+(byte?format("%c",byte):"\x00")+"right\r\n\r\n"+tail
+        foreach (width in [1,13,bad.len()])
+            await failRead(T.chop(bad,width),{},400,byte+" width "+width)
+    }
+    foreach (width in [1,13,1024]) {
+        local data=post+"X-A: abc\r\nX-B: def\r\n\r\n"+tail
+        await failRead(T.chop(data,width),{headers=2},431,"field count width "+width)
+        await failRead(T.chop("\r\n"+tail,width),{},400,"empty first line "+width)
+        local conn=T.stream(T.chop(data,width),{headers=3,headerBytes=data.len()-tail.len()})
+        T.equal((await conn.readHead()).headers["x-b"],"def","last field at limit")
+        T.equal((await conn.readHead()).path,"/next","pipeline untouched")
+    }
     T.section("binary reads and short writes at internal block boundaries")
     local data=T.repeat(payload,11000)
     foreach (size in [0,1,2,3,7,8,9,31,127,128,129,255,256,257,16383,16384,16385,

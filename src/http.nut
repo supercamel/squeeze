@@ -55,11 +55,15 @@ return function(S) {
         if (c >= 97 && c <= 102) return c-87
         return -1
     }
+    // One lookup per ordinary ASCII byte, without per-byte string allocation.
+    local alnum=array(127,false)
+    for (local i=0;i<127;++i) alnum[i]=alpha(i) || digit(i)
+    local tokenChars=clone alnum, targetChars=clone alnum
+    foreach (c in "!#$%&'*+-.^_`|~") tokenChars[c]=true
+    foreach (c in "-._~!$&'()*+,;=:@/?") targetChars[c]=true
     local token = function(s) {
         if (typeof s != "string" || !s.len()) return false
-        foreach (c in s)
-            if (!alpha(c) && !digit(c) && (c < 33 || c > 126 ||
-                "!#$%&'*+-.^_`|~".find(format("%c",c)) == null)) return false
+        foreach (c in s) if (c<33 || c>126 || !tokenChars[c]) return false
         return true
     }
     S.token <- token
@@ -72,7 +76,7 @@ return function(S) {
         local i=0, j=s.len()
         while (i<j && (s[i]==32 || s[i]==9)) ++i
         while (j>i && (s[j-1]==32 || s[j-1]==9)) --j
-        return s.slice(i,j)
+        return i==0 && j==s.len()?s:s.slice(i,j)
     }
     S.list <- function(s) {
         local result=[], start=0
@@ -114,7 +118,7 @@ return function(S) {
                     if (!label || host[end-1]==45) fail()
                     label=0
                 } else {
-                    if (!(alpha(c) || digit(c) || (c==45 && label>0)) || ++label>63) fail()
+                    if (!(alnum[c] || (c==45 && label>0)) || ++label>63) fail()
                 }
                 ++end
             }
@@ -136,7 +140,7 @@ return function(S) {
                 local a=hex(s[++i]), b=hex(s[++i])
                 c=a*16+b
                 if (a<0 || b<0 || c<32 || c==127 || (i<end && (c==47 || c==92))) fail()
-            } else if (!(alpha(c) || digit(c) || "-._~!$&'()*+,;=:@/?".find(s.slice(i,i+1))!=null)) fail()
+            } else if (!targetChars[c]) fail()
             if (i<end) {
                 if (c==47) {
                     if (dots==1 || dots==2) fail()
@@ -158,17 +162,21 @@ return function(S) {
             if (!field(line)) fail()
         }
         local line=lines[0], a=line.find(" ")
-        if (a==null || a>32 || !token(line.slice(0,a))) fail()
+        if (a==null || a>32) fail()
+        local method=line.slice(0,a)
+        if (!token(method)) fail()
         local b=line.find(" ",a+1)
         if (b==null) fail()
         if (b-a-1>lim.targetBytes) fail(414)
-        local method=line.slice(0,a), uri=line.slice(a+1,b), version=line.slice(b+1)
+        local uri=line.slice(a+1,b), version=line.slice(b+1)
         if (version!="HTTP/1.1" && version!="HTTP/1.0") fail(505)
         local parts=target(uri,method), h={}
         for (local i=1;i<lines.len();++i) {
             local raw=lines[i], colon=raw.find(":")
-            if (colon==null || !token(raw.slice(0,colon))) fail()
-            local name=raw.slice(0,colon).tolower(), val=S.trim(raw.slice(colon+1))
+            if (colon==null) fail()
+            local key=raw.slice(0,colon)
+            if (!token(key)) fail()
+            local name=key.tolower(), val=S.trim(raw.slice(colon+1))
             if (name in h) {
                 // Only combine known list-valued fields. Never guess about framing.
                 if (["accept","accept-language","accept-encoding","cache-control","connection",
@@ -282,6 +290,34 @@ return function(S) {
             return header("Content-Type",mime)
         }
     }
+    local reserved={}
+    foreach (key in ["content-length","transfer-encoding","connection","upgrade","trailer",
+                     "keep-alive","proxy-connection","te"]) reserved[key]<-true
+    // IMF-fixdate has one-second resolution. Cache just the last UTC second,
+    // refreshing on backward clock changes as well as forward ones.
+    local dateSecond=null, dateLine=null
+    local currentDate=function() {
+        local now=GLib.get_real_time()/1000000
+        if (now!=dateSecond) {
+            dateLine="Date: "+S.httpDate(GLib.DateTime.new_from_unix_utc(now))+"\r\n"
+            dateSecond=now
+        }
+        return dateLine
+    }
+    // Prepare only the built-in defaults, never application or request data.
+    // Match BOTH immutable strings, since applications can edit header pairs.
+    local fixed=null
+    local defaultHeaders=function() {
+        local pairs=S.Security({}).common, result={}
+        pairs.append(["Cache-Control","no-store"])
+        pairs.append(["Content-Type","text/plain; charset=utf-8"])
+        foreach (pair in pairs) {
+            local k=pair[0], v=pair[1]
+            if (!token(k) || !field(v)) throw "invalid default header"
+            result[k]<-{name=k.tolower(),value=v,line=k+": "+v+"\r\n"}
+        }
+        return result
+    }
     S.serialize <- function(res,version,keep,lim,multiplexed=false) {
         if (version!="HTTP/1.1" && version!="HTTP/1.0") throw "invalid response version"
         local code=res.code, n=res.body.len()
@@ -292,26 +328,35 @@ return function(S) {
         if (res.streamLength!=null && (typeof res.producer!="function" ||
             typeof res.streamLength!="integer" || res.streamLength<0)) throw "invalid response stream"
         local reason=code in S.reason?S.reason[code]:""
-        local buf=version+" "+code+" "+reason+"\r\n"
-        local seen={}
+        local status=version+" "+code+" "+reason+"\r\n"
+        local lines=[status], size=status.len()+2, seen={}
+        if (fixed==null) fixed=defaultHeaders()
         foreach (pair in res.headers) {
             local k=pair[0], v=pair[1]
-            if (!token(k) || !field(v)) throw "invalid response header"
-            local name=k.tolower()
-            if (["content-length","transfer-encoding","connection","upgrade","trailer",
-                 "keep-alive","proxy-connection","te"].find(name)!=null ||
-                 (name in seen && name!="set-cookie")) throw "reserved or repeated header"
+            local known=typeof k=="string" && k in fixed?fixed[k]:null
+            local name
+            if (known && typeof v=="string" && v==known.value) {
+                name=known.name
+                lines.append(known.line)
+            } else {
+                if (!token(k) || !field(v)) throw "invalid response header"
+                name=k.tolower()
+                lines.append(k).append(": ").append(v).append("\r\n")
+            }
+            if (name in reserved || (name in seen && name!="set-cookie"))
+                throw "reserved or repeated header"
             seen[name]<-true
-            if (buf.len()+k.len()+v.len()+4>lim.headerBytes) throw "response headers too large"
-            buf+=k+": "+v+"\r\n"
+            size+=k.len()+v.len()+4
+            if (size>lim.headerBytes) throw "response headers too large"
         }
-        if (!("date" in seen)) buf+="Date: "+S.httpDate(GLib.DateTime.new_now_utc())+"\r\n"
+        if (!("date" in seen)) lines.append(currentDate())
         if (res.producer) {
-            if (res.streamLength!=null) buf+="Content-Length: "+res.streamLength+"\r\n"
-            else if (!multiplexed && version=="HTTP/1.1") buf+="Transfer-Encoding: chunked\r\n"
-        } else if (code!=204 && code!=304) buf+="Content-Length: "+n+"\r\n"
-        if (!keep) buf+="Connection: close\r\n"
-        if (buf.len()+2>lim.headerBytes) throw "response headers too large"
-        return buf+"\r\n"
+            if (res.streamLength!=null) lines.append("Content-Length: "+res.streamLength+"\r\n")
+            else if (!multiplexed && version=="HTTP/1.1") lines.append("Transfer-Encoding: chunked\r\n")
+        } else if (code!=204 && code!=304) lines.append("Content-Length: "+n+"\r\n")
+        if (!keep) lines.append("Connection: close\r\n")
+        local buf=lines.append("\r\n").join("")
+        if (buf.len()>lim.headerBytes) throw "response headers too large"
+        return buf
     }
 }

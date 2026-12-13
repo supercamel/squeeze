@@ -125,6 +125,7 @@ return function(S) {
             local row
             if (ip in peers) {
                 row=peers[ip]
+                if (ip==last) {row.at=now;return row}
                 unlink(ip,row)
             } else {
                 if (peers.len()>=maxPeers) {++counts.tableFull;return null}

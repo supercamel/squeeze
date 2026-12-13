@@ -1,14 +1,8 @@
 return function(S) {
     local GLib=import("GLib")
-    // Pairwise concatenation keeps binary data intact, including embedded NULs.
+    // SQGI array.join copies by byte length, including embedded NULs.
     S.concat <- function(parts) {
-        while (parts.len()>1) {
-            local next=[]
-            for (local i=0;i<parts.len();i+=2)
-                next.append(i+1<parts.len()?parts[i]+parts[i+1]:parts[i])
-            parts=next
-        }
-        return parts.len()?parts[0]:""
+        return parts.len()==1?parts[0]:parts.join("")
     }
     S.Stream <- class {
         raw=null
@@ -81,9 +75,11 @@ return function(S) {
             if (expired) throw "closed"
         }
         function arm(ms) {
-            checkTime()
+            local now=GLib.get_monotonic_time()
+            if (deadline!=null && now>=deadline) timeout()
+            if (expired) throw "closed"
             disarm()
-            deadline=GLib.get_monotonic_time()+ms*1000
+            deadline=now+ms*1000
             local conn=this
             timer=sqgi.timeout_add(ms,function() {
                 conn.timer=null
@@ -144,6 +140,11 @@ return function(S) {
         }
         async function exact(count) {
             if (expired) throw "closed"
+            if (count>0 && count<=buffered.len()-offset) {
+                local start=offset
+                offset+=count
+                return buffered.slice(start,offset)
+            }
             local parts=[], reads=0
             while (count>0) {
                 if (offset==buffered.len()) await fill()
@@ -166,7 +167,7 @@ return function(S) {
                     checkTime()
                     local end=pos+32768
                     if (end>data.len()) end=data.len()
-                    local bytes=GLib.Bytes.new(data.slice(pos,end))
+                    local bytes=GLib.Bytes.new(pos==0 && end==data.len()?data:data.slice(pos,end))
                     pendingWrite=output.write_bytes_async(bytes,0)
                     local n=await pendingWrite
                     pendingWrite=null
@@ -183,7 +184,25 @@ return function(S) {
             writing=false
         }
         async function readHead() {
+            if (expired) throw "closed"
+            if (offset==buffered.len()) await fill()
             local lines=[], remaining=limits.headerBytes
+            // Complete in one read. parseHead validates every byte, including
+            // stray CR or LF. Stop at the blank line, before any body/pipeline.
+            local end=buffered.find("\r\n\r\n",offset)
+            if (end!=null && end+4-offset<=remaining) {
+                while (offset<=end) {
+                    local eol=buffered.find("\r\n",offset)
+                    if (eol==offset) S.fail()
+                    if (lines.len()>limits.headers) S.fail(431)
+                    lines.append(buffered.slice(offset,eol))
+                    offset=eol+2
+                }
+                offset+=2
+                return S.parseHead(lines,limits)
+            }
+            // Fragmented, oversized or NUL-containing input needs incremental
+            // checks, including failure before waiting for the next read.
             while (true) {
                 local value=await line(remaining,431)
                 if (!value.len()) break

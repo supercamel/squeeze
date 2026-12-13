@@ -654,6 +654,20 @@ The runner executes the original [Squirrel cases](tests/unit.nut) and the follow
 
 The [native session tests](tests/session.cpp) connect an in-memory nghttp2 client to Squeeze's C API. They vary transport chunk sizes and stream windows, reply out of order, cancel before and after ticket delivery, and verify that completed streams release their request data. Pairs of independent sessions share a pool to test handoff, reset, response admission and cleanup.
 
+## Measure performance
+
+Run `python3 tools/benchmark.py --micro` with SQGI on your path. The fixture starts a single server on an ephemeral loopback port. A Python client reuses an HTTP/1.1 connection and checks the status and body of each response. It measures a small GET, a schema-checked JSON POST, the last of 256 literal resources, a path with a parameter and a 1 MiB binary stream in 32 KiB chunks.
+
+To compare against a previous revision, pass the directory containing its `squeeze.nut` and `src/`. For example, from a POSIX shell you can use the revision before the routing and header optimizations.
+
+```sh
+mkdir -p build/bench-before
+git archive cc478ac src squeeze.nut | tar -x -C build/bench-before
+python3 tools/benchmark.py --baseline build/bench-before --micro --rounds 7 --count 500
+```
+
+The runner alternates the order of the two versions and reports median throughput after warmup. Each round uses `--count` requests per small endpoint and one download per 25 requests, with a minimum of five downloads. The optional microbenchmarks time parsing, serialization and route lookup separately. The runner defaults to `SQGI_JIT=0` and raises rate and keep-alive limits only inside the fixture. Results include client overhead and exclude TLS, concurrent clients and worker pools.
+
 ## Scope and limits
 
 | Feature | Current behavior |

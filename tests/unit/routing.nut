@@ -59,6 +59,34 @@ local suite=async function() {
             }
         }
     }
+    T.section("mixed literal and parameter candidates retain Allow order and fresh captures")
+    local mixed=S.Server(), noop=function(req,res) {}
+    mixed.route("POST","/docs/:slug",noop)
+    mixed.get("/docs/x",noop)
+    mixed.route("PATCH","/:kind/x",noop)
+    mixed.get("/docs/:id",noop)
+    mixed.route("DELETE","/docs/x",noop)
+    mixed.route("DELETE","/docs/x",noop)
+    mixed.route("HEAD","/:kind/:name",noop)
+    mixed.route("PUT","/docs/:id/",noop)
+    mixed.route("PUT","/other/x",noop)
+    local choose=@(m,path) mixed.selectRoute({method=m,path=path})
+    foreach (row in [["GET","/docs/x",1],["HEAD","/docs/x",6],["GET","/docs/y",3],
+                     ["POST","/docs/x",0],["PATCH","/docs/x",2],["DELETE","/docs/x",4],
+                     ["PUT","/docs/x/",7],["PUT","/other/x",8]]) {
+        local match=choose(row[0],row[1])
+        T.check(match.route==mixed.routes[row[2]],row[0]+" "+row[1])
+        match.params.stale<-true
+        T.check(!("stale" in choose(row[0],row[1]).params),"fresh params "+row[2])
+    }
+    foreach (row in [["/docs/x","POST, GET, HEAD, PATCH, DELETE, OPTIONS"],
+                     ["/docs/y","POST, GET, HEAD, OPTIONS"],["/docs/x/","PUT, OPTIONS"],
+                     ["/other/x","PATCH, HEAD, PUT, OPTIONS"]]) {
+        local res=await dispatch(mixed,row[0],"OPTIONS")
+        T.equal(T.field(res,"allow"),row[1],row[0])
+    }
+    T.equal(choose("HEAD","/other/x").params.kind,"other","wildcard after literal")
+    T.equal(choose("HEAD","/docs/x").params.kind,"docs","independent captures")
     T.section("ordered access decisions for explicit routes and implicit HEAD")
     // Independently predict the first non-allow decision in a three-hook chain.
     // A denied or failed decision must prevent even a registered handler running.

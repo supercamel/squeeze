@@ -151,4 +151,34 @@ foreach (k in ["Content-Length","Transfer-Encoding","Connection","Upgrade","Trai
     foreach (name in [k,k.tolower(),k.toupper()])
         T.rejects(@() S.serialize(S.Response().header(name,"1"),"HTTP/1.1",true,S.defaults),
                   "reserved or repeated header",name)
+T.section("default response lines remain exact after application edits")
+local policy=S.Security({}), prepared=S.Response().text("ok")
+policy.apply(prepared,{secure=false,origin=null,preflight=false,cacheable=true})
+local encode=@() S.serialize(prepared,"HTTP/1.1",true,S.defaults)
+local original=encode()
+foreach (pair in prepared.headers) {
+    local key=pair[0], value=pair[1]
+    T.check(original.find(key+": "+value+"\r\n")!=null,"original "+key)
+    pair[1]="custom"
+    T.check(encode().find(key+": custom\r\n")!=null,"updated "+key)
+    pair[1]=value+"\r\n"
+    T.rejects(encode,"invalid response header","invalid value "+key)
+    pair[1]=value
+    pair[0]=key+" "
+    T.rejects(encode,"invalid response header","invalid key "+key)
+    pair[0]=key
+    prepared.header(key.tolower(),value)
+    T.rejects(encode,"reserved or repeated header","duplicate "+key)
+    prepared.headers.pop()
+}
+local at=S.limits({headerBytes=original.len()})
+T.equal(S.serialize(prepared,"HTTP/1.1",true,at).len(),at.headerBytes,"exact wire limit")
+--at.headerBytes
+T.rejects(@() S.serialize(prepared,"HTTP/1.1",true,at),"response headers too large","date counted")
+prepared.header("dAtE",date)
+local explicit=encode()
+T.check(explicit.find("dAtE: "+date+"\r\n")!=null && explicit.find("\r\nDate: ")==null,"explicit date")
+prepared.headers.pop()
+local before=S.httpDate(GLib.DateTime.new_now_utc()), actual=encode(), after=S.httpDate(GLib.DateTime.new_now_utc())
+T.check(actual.find("Date: "+before+"\r\n")!=null || actual.find("Date: "+after+"\r\n")!=null,"UTC date")
 T.finish()

@@ -140,13 +140,7 @@ return function(S) {
         if (!parts.len()) throw "empty application secret"
         return S.concat(parts)
     }
-    local matchPath=function(pattern,path) {
-        if (pattern==path && pattern.find(":")==null) return {}
-        if (pattern.find(":")==null) return null
-        // split() omits a final empty segment. Keep the same slash policy
-        // for literal and parameterized routes.
-        if ((pattern.slice(-1)=="/")!=(path.slice(-1)=="/")) return null
-        local a=split(pattern,"/"), b=split(path,"/")
+    local matchParts=function(a,b) {
         if (a.len()!=b.len()) return null
         local params={}
         foreach (i,part in a) {
@@ -156,6 +150,11 @@ return function(S) {
             } else if (part!=b[i]) return null
         }
         return params
+    }
+    local matchPath=function(pattern,path) {
+        if (pattern.find(":")==null) return pattern==path?{}:null
+        if ((pattern.slice(-1)=="/")!=(path.slice(-1)=="/")) return null
+        return matchParts(split(pattern,"/"),split(path,"/"))
     }
     // The transport and a suspended application task can both hold a body.
     // The last owner returns the bytes, including after a deadline.
@@ -216,6 +215,8 @@ return function(S) {
     S.Server <- class {
         limits=null
         routes=null
+        literals=null
+        patterns=null
         sockets=null
         hooks=null
         services=null
@@ -284,6 +285,8 @@ return function(S) {
             services=[]
             security(securityOptions)
             routes=[]
+            literals={}
+            patterns=[]
             sockets={}
             hooks=[]
             files=[]
@@ -321,7 +324,17 @@ return function(S) {
             local policy=S.RoutePolicy(options,limits)
             if (policy.downloadBytes && (method!="GET" || policy.bodyBytes))
                 throw "downloads require GET and bodyBytes=0"
-            routes.append({method=method,path=path,handler=handler,policy=policy})
+            local route={method=method,path=path,handler=handler,policy=policy,position=routes.len()}
+            if (path.find(":")==null) {
+                if (!(path in literals)) literals[path]<-[]
+                literals[path].append(route)
+            } else {
+                // split() omits the final empty segment.
+                route.parts<-split(path,"/")
+                route.slash<-path.slice(-1)=="/"
+                patterns.append(route)
+            }
+            routes.append(route)
             return this
         }
         function get(path,options,handler=null) {return route("GET",path,options,handler)}
@@ -515,13 +528,29 @@ return function(S) {
             writers.release(ip)
         }
         function selectRoute(req) {
+            // Merge by registration order so an earlier pattern can still win.
+            // Only registered paths enter the index. Captures belong to one request.
+            local exact=req.path in literals?literals[req.path]:null
+            local count=exact?exact.len():0, i=0, j=0, parts=null, slash=false
             local fallback=null, allowed=[]
-            foreach (route in routes) {
-                local params=matchPath(route.path,req.path)
-                if (params==null) continue
+            while (i<count || j<patterns.len()) {
+                local route, params
+                if (i<count && (j==patterns.len() || exact[i].position<patterns[j].position)) {
+                    route=exact[i++]
+                    params={}
+                } else {
+                    route=patterns[j++]
+                    if (parts==null) {
+                        parts=split(req.path,"/")
+                        slash=req.path.slice(-1)=="/"
+                    }
+                    if (route.slash!=slash) continue
+                    params=matchParts(route.parts,parts)
+                    if (params==null) continue
+                }
+                if (route.method==req.method) return {route=route,params=params}
                 if (allowed.find(route.method)==null) allowed.append(route.method)
                 if (route.method=="GET" && allowed.find("HEAD")==null) allowed.append("HEAD")
-                if (route.method==req.method) return {route=route,params=params}
                 if (req.method=="HEAD" && route.method=="GET" && fallback==null)
                     fallback={route=route,params=params}
             }
