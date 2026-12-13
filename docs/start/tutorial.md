@@ -1,10 +1,10 @@
 # Your first API
 
-Build a tiny calculator. It greets a user by name, accepts two integers and returns their sum. Start in the checkout after [installing SQGI](install.md). On Windows complete the [Ooblerg walkthrough](windows.md) first. Use a fresh folder for this checkout example so you can keep the standalone script.
+Build a tiny calculator. It greets a user by name, accepts two integers and returns their sum. With the [Windows package](windows.md), use any writable folder. From a [source checkout](install.md) replace `squeeze` with `./tools/squeeze` on Linux or `.\tools\squeeze.cmd` on Windows.
 
 ## 1. Register a public route
 
-Save this as `site.nut` in the repository root.
+Save this as `site.nut` in your working folder.
 
 ~~~squirrel
 return function(app) {
@@ -15,10 +15,10 @@ return function(app) {
 The file returns a function. Squeeze calls it once when the server starts. The shorter `@(req)` function runs once per matching request. Its string becomes the plain text response.
 
 ~~~sh
-./tools/squeeze run site.nut
+squeeze run site.nut
 ~~~
 
-Open [the root page](http://127.0.0.1:8080/), check for `Calculator ready` and stop the process. On Windows substitute `.\tools\squeeze.cmd` for `./tools/squeeze` throughout.
+Open [the root page](http://127.0.0.1:8080/), check for `Calculator ready` and stop the process.
 
 ## 2. Group related routes
 
@@ -30,7 +30,7 @@ The GET path captures one segment in `req.params.name`. POST requests must fit i
 
 ## 3. Make a request
 
-Restart `./tools/squeeze run site.nut`. In a second terminal run the following commands. Shell examples use POSIX quoting.
+Restart `squeeze run site.nut`. In a second terminal run the following commands. Shell examples use POSIX quoting.
 
 ~~~sh
 base=http://127.0.0.1:8080

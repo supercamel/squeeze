@@ -7,7 +7,7 @@ Start with the smallest failing stage. For example, a server that never prints a
 | Symptom | Check |
 |---|---|
 | SQGI cannot load a module | Run `sqgi --version` and `sqgi src/cli.nut --help` from the checkout. Squirrel imports need the `.nut` suffix. Check path and filename case |
-| Windows cannot find `squeeze.cmd` | For the prebuilt library run `sqgi.exe .\site.nut` as in [Windows with Ooblerg](../start/windows.md). The examples in this checkout use `.\tools\squeeze.cmd` |
+| Windows cannot find `squeeze.cmd` | Check [the installed version and PATH](../start/windows.md#if-a-command-is-missing). From a checkout use `.\tools\squeeze.cmd` |
 | Missing GI namespace | Check the matching library and typelib are installed for this architecture. On Linux try `./tools/run-sqgi` from the [local build](../start/install.md#native-builds) |
 | Address already in use | Choose another port, or pass `--port 0` and read the bound address. HTTP/3 needs UDP as well as TCP |
 | Managed server refuses to bind | `S.Server` needs a pinned worker. Use `S.loopback()` for a local program or follow the [production guide](../../PRODUCTION.md) |

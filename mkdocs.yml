@@ -43,8 +43,9 @@ nav:
   - Overview: index.md
   - Get started:
       - Windows with Ooblerg: start/windows.md
-      - Installation: start/install.md
-      - Your first API: start/tutorial.md
+      - Run a web service: start/tutorial.md
+      - Embed HTTP in your app: start/embed.md
+      - Source and Linux setup: start/install.md
       - Examples by difficulty: start/examples.md
   - Guides:
       - Build a task API: guides/tasks.md
@@ -69,6 +70,7 @@ nav:
       - Monitoring and shutdown: deploy/monitoring.md
       - Troubleshooting: deploy/troubleshooting.md
   - Contributing:
+      - Native build tools: contributing/native.md
       - Tests and benchmarks: contributing/testing.md
       - Security regressions: contributing/regressions.md
       - Build the docs: contributing/docs.md

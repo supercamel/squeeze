@@ -1,0 +1,8 @@
+{
+  "schema_version": 3,
+  "name": "StatusDemo",
+  "id": "org.example.StatusDemo",
+  "entry": "main.nut",
+  "modules": ["squeeze"],
+  "targets": { "windows": { "format": "dir", "console": true } }
+}

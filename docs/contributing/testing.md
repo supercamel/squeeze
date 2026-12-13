@@ -59,3 +59,9 @@ python3 tools/benchmark.py --baseline ../squeeze-baseline --micro --rounds 7 --c
 ~~~
 
 The runner alternates versions and reports medians after warmup. It defaults to `SQGI_JIT=0` and raises some limits in the fixture. Results include Python client time. Measure TLS, concurrent clients, process pools and application workloads separately.
+
+## Installed packages
+
+Run `python tests/installed.py PREFIX` against an installation containing both SQGI and Squeeze. Use the directory containing `bin` and `share` as `PREFIX`. The test copies the packaged examples to a temporary folder, exercises the launcher, verifies the build digest and checks that the embedded timer keeps running while serving requests.
+
+On Windows add `--package` to build a distribution from the current Ooblerg catalog and run it with the installed interpreter removed from PATH. The **Installed Windows package** workflow runs this check against the published catalog on demand.

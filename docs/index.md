@@ -3,21 +3,20 @@
 Build an HTTP API, serve a browser app or add a local endpoint to a GTK window in **SQGI Squirrel**. Squeeze runs on the GLib event loop. GIO handles sockets and TLS.
 {: .intro }
 
-## Start a server
+## Choose how to run HTTP
 
-**Windows x64** — [Install SQGI, prebuilt Squeeze and the MinGW toolchain with Ooblerg](start/windows.md). The Windows quickstart runs entirely from the installed packages.
+[Install `squeeze` on Windows](start/windows.md) or [start from a checkout](start/install.md).
 
-From a checkout with [SQGI installed](start/install.md), run the smallest example.
+| Goal | Entry point | Who runs the loop? |
+|---|---|---|
+| [Run a web service](start/tutorial.md) | `squeeze run site.nut` | Squeeze starts the server and calls your routes |
+| [Embed HTTP in an app](start/embed.md) | `import("squeeze.nut")` and `server.listen(0)` | Your GLib or GTK app keeps running |
 
-~~~sh
-./tools/squeeze run examples/01-basics/hello.nut
-~~~
-
-Open [127.0.0.1:8080](http://127.0.0.1:8080/). This is the entire application.
+For a first service, save this as `site.nut`.
 
 [examples/01-basics/hello.nut](../examples/01-basics/hello.nut)
 
-On Windows with a source checkout use `.\tools\squeeze.cmd`. The launcher supplies the server and binds to loopback. [Build your first JSON API](start/tutorial.md) to add input validation, a response schema and a POST request.
+Run `squeeze run site.nut` and open [127.0.0.1:8080](http://127.0.0.1:8080/). From a checkout use `./tools/squeeze` or `.\tools\squeeze.cmd`.
 
 ## Find your starting point
 

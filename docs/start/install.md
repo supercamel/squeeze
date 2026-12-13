@@ -1,6 +1,6 @@
 # Installation
 
-**Windows x64** — Begin with [Windows with Ooblerg](windows.md) for SQGI, prebuilt Squeeze, MinGW-w64 and compiler tools. That guide includes a first server that works with the packaged module.
+**Windows x64** — [Install the prebuilt package](windows.md) to run a service or embed HTTP. The checkout below is optional.
 
 For Linux and for the checkout examples on either platform, start with an SQGI executable with GLib and GIO. The Squirrel module works without a native Squeeze build for HTTP/1 and WebSockets.
 
@@ -41,7 +41,7 @@ export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 sqgi -e 'local S=import("'"$prefix"'/share/sqgi/squeeze/squeeze.nut"); print(S.Server().strict+"\n")'
 ~~~
 
-See the [PowerShell instructions](windows.md#3-locate-the-installed-module) to locate the module under `mingw64` and set `GI_TYPELIB_PATH` for Windows.
+For Windows see [Ooblerg setup](windows.md).
 
 ## Add only the components you use
 
@@ -57,8 +57,6 @@ See the [PowerShell instructions](windows.md#3-locate-the-installed-module) to l
 
 ### Native builds
 
-For Linux, install a C++17 compiler, Make, pkg-config, GLib/GIO development files and GObject Introspection tools. Add libnghttp2 development files for `make` and libseccomp development files for `make guard`. The checkout's `tools/run-sqgi` makes local libraries and typelibs available.
-
-On Windows use the [Ooblerg toolchain](windows.md#1-install-the-packages) if rebuilding the precompiled DLLs. Keep `glib` and `nghttp2` in the same prefix. Use the [platform build instructions](https://github.com/supercamel/squeeze/blob/main/README.md#windows-and-linux) for native and cross-build commands. Keep the generated typelibs and corresponding libraries from the same build.
+Follow [native build tools](../contributing/native.md) for compiler setup on Windows and Linux.
 
 Continue with [your first API](tutorial.md).

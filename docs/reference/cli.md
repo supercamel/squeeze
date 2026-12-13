@@ -1,6 +1,6 @@
 # Command line
 
-Using prebuilt Windows packages? Start with [Ooblerg](../start/windows.md) to run the installed module and check launcher availability.
+[Install Squeeze on Windows](../start/windows.md) to use `squeeze` from PowerShell.
 
 From a checkout call `./tools/squeeze` on Linux or `.\tools\squeeze.cmd` on Windows. With an installed launcher on PATH use `squeeze`. The portable entry point is `sqgi src/cli.nut`.
 

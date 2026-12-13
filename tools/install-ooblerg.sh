@@ -18,6 +18,10 @@ install -d "$module/src" "$root/share/doc/squeeze" "$typelib" "$gir"
 install -m644 squeeze.nut "$module/"
 install -m644 src/*.nut "$module/src/"
 install -m644 README.md PRODUCTION.md LIMITS.md SECURITY-REGRESSIONS.md "$root/share/doc/squeeze/"
+demos=$root/share/doc/squeeze/examples
+install -d "$demos/embedded"
+install -m644 examples/01-basics/hello.nut "$demos/site.nut"
+install -m644 examples/03-apps/embedded/{main.nut,sqgipkg.json} "$demos/embedded/"
 if [[ $target == x86_64-w64-mingw32 ]]; then
     # Generate the fixed-width interface metadata with native tools. Only
     # the target compiler sees the MinGW headers and libraries.

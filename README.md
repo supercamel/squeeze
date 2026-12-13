@@ -6,7 +6,10 @@ Squeeze is a standalone HTTP server library for SQGI Squirrel. The default serve
 
 **[Production is the default](PRODUCTION.md)** — Start a managed application with `S.Applications()`. Its `S.Server` requires a verified module, platform containment (Linux preloaded filter or Windows AppContainer and Job Object), explicit hosts, route access declarations and bounded input and output contracts. The supervisor partitions application budgets across workers. There is no automatic fallback if containment is unavailable.
 
-**Windows x64** — Start with the [Ooblerg quickstart](docs/start/windows.md). Install `sqgi` and prebuilt `squeeze` through [Ooblerg](https://ooblerg.xyz/). Use the same Ooblerg installation for the MinGW-w64 runtime, GCC/G++, binutils, Make, pkgconf and GI tools. The guide includes a first server you can run directly from PowerShell.
+**Windows x64** — [Install `squeeze` with Ooblerg](docs/start/windows.md). It pulls in SQGI and the prebuilt runtime dependencies.
+
+- **Web service** — Register routes in `site.nut` and run `squeeze run site.nut`. [Build a JSON API](docs/start/tutorial.md).
+- **Existing app** — Use `local S = import("squeeze.nut")` and attach `S.loopback()` to your GLib or GTK loop. [Embed and package the app](docs/start/embed.md).
 
 Follow the [examples guide](examples/README.md) from a single route through a task API, a browser poll and managed worker pools. Each example includes a run command and a request to try.
 
@@ -25,7 +28,7 @@ Open [the local handbook](http://127.0.0.1:8000/). See [Build the docs](docs/con
 
 ## Start with one file
 
-From a source checkout, save this as `site.nut`. The launcher supplies a strict loopback server and starts listening after the module registers its routes.
+Save this as `site.nut`. The launcher supplies a strict loopback server and starts listening after the module registers its routes.
 
 ```squirrel
 return function(app) {
@@ -33,7 +36,7 @@ return function(app) {
 }
 ```
 
-Run `./tools/squeeze run site.nut` and visit [localhost:8080](http://localhost:8080/). On Windows use `.\tools\squeeze.cmd run site.nut`. You can also run `sqgi src/cli.nut run site.nut` on either platform. The [quick example](examples/01-basics/quick.nut) adds JSON routes. With the launchers on your PATH, the commands are simply `squeeze run`, `squeeze build` and `squeeze serve`.
+Run `squeeze run site.nut` (`./tools/squeeze run site.nut` from a Linux checkout) and visit [localhost:8080](http://localhost:8080/). From a Windows checkout use `.\tools\squeeze.cmd run site.nut`. You can also run `sqgi src/cli.nut run site.nut` on either platform. The [quick example](examples/01-basics/quick.nut) adds JSON routes. With the launchers on your PATH, the commands are simply `squeeze run`, `squeeze build` and `squeeze serve`.
 
 | Command | Behavior |
 |---|---|
@@ -58,7 +61,7 @@ Check `http://127.0.0.1:8082/health`. See [the profile guide](PRODUCTION.md) for
 
 ### Ooblerg package
 
-The package name is `squeeze`. Its module is installed at `share/sqgi/squeeze/squeeze.nut` relative to the target prefix. Install SQGI and the GIO TLS backend on the target. Keep the adjacent `src/` directory with the module. For an extracted Linux package, set `prefix` to its absolute `usr` directory and run
+The package name is `squeeze`. Its module is installed at `share/sqgi/squeeze/squeeze.nut` relative to the target prefix. On Linux install SQGI and the GIO TLS backend on the target. Keep the adjacent `src/` directory with the module. For an extracted Linux package, set `prefix` to its absolute `usr` directory and run
 
 ```sh
 export GI_TYPELIB_PATH="$prefix/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
@@ -66,7 +69,7 @@ export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 sqgi -e 'local S=import("'"$prefix"'/share/sqgi/squeeze/squeeze.nut"); print(S.Server().strict+"\n")'
 ```
 
-Linux x86-64 and ARM64 packages include SqGuard and SqMux for HTTP/2. Install GLib, libseccomp, nghttp2 and util-linux on the host. Windows x64 uses the `mingw64` prefix and includes SqWin and SqMux. Add the prefix's `bin` directory to PATH and `lib/girepository-1.0` to GI_TYPELIB_PATH. See [Windows and Linux](#windows-and-linux) for platform differences. The optional [hybrid TLS backend](#hybrid-key-exchange-on-linux) and [QUIC build](#direct-http2-and-http3) are separate.
+Linux x86-64 and ARM64 packages include SqGuard and SqMux for HTTP/2. Install GLib, libseccomp, nghttp2 and util-linux on the host. Windows x64 uses the `mingw64` prefix and includes SqWin and SqMux. Use the [Windows package](docs/start/windows.md) for the launcher or the [native build guide](docs/contributing/native.md) for the Ooblerg toolchain. See [Windows and Linux](#windows-and-linux) for platform differences. The optional [hybrid TLS backend](#hybrid-key-exchange-on-linux) and [QUIC build](#direct-http2-and-http3) are separate.
 
 The [package installer](tools/install-ooblerg.sh) takes the target triple and prefix, with a required staging directory in `DESTDIR`. For a native Linux build, run `DESTDIR="$PWD/build/package" tools/install-ooblerg.sh "$(gcc -dumpmachine)" /usr` after installing the HTTP/2 and guard build dependencies.
 

@@ -1,0 +1,44 @@
+name: Installed Windows package
+on:
+  push:
+    branches: [test/windows-installed]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: supercamel/sqgi
+          ref: 4b13527ca97d0e33dcf972c5eccdccd7af9d7fd1
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install only squeeze and its dependencies
+        shell: python
+        run: |
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "engine/tools/sqgipkg_lib/windows")
+          import ooblerg
+          result = ooblerg.prepare(dict(
+              root="Windows package", cache="cache",
+              repository="https://ooblerg.xyz/v1", download=True, refresh=True,
+              packages=["squeeze"], build_packages=[]))
+          assert "sqgi" in result["runtime_packages"]
+          assert "gcc" not in result["runtime_packages"]
+          assert Path("Windows package/mingw64/bin/squeeze.cmd").is_file()
+      - name: Run, embed and distribute without a compiler on PATH
+        shell: pwsh
+        run: |
+          $python = (Get-Command python.exe).Source
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          & $python tests/installed.py 'Windows package/mingw64' --package
