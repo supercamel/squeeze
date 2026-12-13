@@ -84,7 +84,7 @@ def main():
             module = bundle / "share/sqgi/app/squeeze/squeeze.nut"
             assert module.read_bytes()[:2] == b"\xfa\xfa"
             # Launch outside the project without any installed SQGI on PATH.
-            env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+            env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
             serve([bundle / "StatusDemo.bat"], home, env, embedded=True)
 
 
