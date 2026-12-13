@@ -24,4 +24,4 @@ pkg-config.exe --modversion gio-2.0
 
 Install a C++17 compiler, Make, pkg-config, GLib/GIO development files and GObject Introspection tools. Add libnghttp2 development files for `make` and libseccomp development files for `make guard`. The checkout's `tools/run-sqgi` makes local libraries and typelibs available.
 
-See the [platform build instructions](https://github.com/supercamel/squeeze/blob/main/README.md#windows-and-linux) for native and cross-build commands. Keep generated typelibs and corresponding libraries from the same build.
+See the [platform build instructions](https://github.com/supercamel/squeeze/blob/main/REFERENCE.md#windows-and-linux) for native and cross-build commands. Keep generated typelibs and corresponding libraries from the same build.

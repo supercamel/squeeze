@@ -54,7 +54,7 @@ def on_page_markdown(markdown, *, page, config, **kwargs):
     def link(match):
         target, marker, anchor = match[1].partition("#")
         path = posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
-        if path == "README.md" and anchor in TOPICS:
+        if path == "REFERENCE.md" and anchor in TOPICS:
             topic = TOPICS[anchor]
         elif path in GUIDES:
             topic = GUIDES[path] + marker + anchor

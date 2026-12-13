@@ -44,7 +44,7 @@ Expect `{"sum":42}`. Squeeze checks the Origin on requests that change state. If
 | [Download](02-http/download.nut) | `./tools/squeeze run examples/02-http/download.nut` | `curl -i -r 0-3 http://127.0.0.1:8080/menu.csv` returns 206 and the four bytes `name`. |
 | [WebSocket](02-http/websocket.nut) | `./tools/squeeze run examples/02-http/websocket.nut` | Connect to `/echo` from the same origin. The server sends `Ready` and echoes text and binary messages. |
 | [Raw bodies and events](02-http/development.nut) | `sqgi examples/02-http/development.nut 8081` | `curl -N http://127.0.0.1:8081/events` prints two events. This example uses the development profile. |
-| [Standalone server](02-http/server.nut) | `sqgi examples/02-http/server.nut 8080` | Try `/users/42`, then add a certificate and key for [HTTPS, HTTP/2 and HTTP/3](../README.md#direct-http2-and-http3). |
+| [Standalone server](02-http/server.nut) | `sqgi examples/02-http/server.nut 8080` | Try `/users/42`, then add a certificate and key for [HTTPS, HTTP/2 and HTTP/3](../REFERENCE.md#direct-http2-and-http3). |
 
 For the WebSocket example, open [the server root](http://127.0.0.1:8080/) in a browser. In that tab's developer console, run
 
@@ -114,7 +114,7 @@ This example uses the development profile to serve HTML. It retains the default 
 
 ## 4. Workers and deployment
 
-Read the [worker prerequisites](../README.md#worker-supervision) before running these. On Linux use an unprivileged account and build the guard for the managed examples. Managed Windows deployments require an AppContainer.
+Read the [worker prerequisites](../REFERENCE.md#worker-supervision) before running these. On Linux use an unprivileged account and build the guard for the managed examples. Managed Windows deployments require an AppContainer.
 
 | Example | Linux command | What changes |
 |---|---|---|

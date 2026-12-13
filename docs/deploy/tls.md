@@ -92,7 +92,7 @@ The Linux launcher `tools/run-sqgi` sets process-wide GIO options through `tools
 | `system` | Leave backend selection to the host |
 | `hybrid` | Require the project module and check the selected backend before HTTPS starts |
 
-After building SqMux, follow the [Linux build prerequisites](https://github.com/supercamel/squeeze/blob/main/README.md#hybrid-key-exchange-on-linux) and run the TCP negotiation checks.
+After building SqMux, follow the [Linux build prerequisites](https://github.com/supercamel/squeeze/blob/main/REFERENCE.md#hybrid-key-exchange-on-linux) and run the TCP negotiation checks.
 
 ~~~sh
 python3 -m venv .venv

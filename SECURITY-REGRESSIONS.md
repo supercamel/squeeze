@@ -23,7 +23,7 @@ These ten CVEs were selected for reported impact and relevance to Squeeze’s de
 
 ## Repeatable checks
 
-Run from a trusted checkout with the [native bridge, hybrid module and test requirements](README.md#test) installed. All network fixtures bind to loopback. Use `--http2` for an HTTP/2-only build.
+Run from a trusted checkout with the [native bridge, hybrid module and test requirements](REFERENCE.md#test) installed. All network fixtures bind to loopback. Use `--http2` for an HTTP/2-only build.
 
 ```sh
 . .venv/bin/activate
@@ -44,7 +44,7 @@ Treat passing checks as evidence for these specific behaviors on the tested buil
 
 [Pool tests](tests/pool.nut) check that the parent retains private settings, that workers receive only explicitly selected application settings and that replacements use the same environment. [Worker integration tests](tests/workers.py) change a fixture file after launch and verify the response under each policy.
 
-[Linux permission tests](tests/guard.cpp) run each seccomp profile in its own process. They cover existing and newly created threads, read-only file opens, ordinary file mutation, creation of new sockets and processes, and continued access through a preopened handle. See [the policy limits](README.md#file-access-and-process-containment). The tests do not establish that a service account has appropriate file permissions, or that Windows enforces the same restrictions.
+[Linux permission tests](tests/guard.cpp) run each seccomp profile in its own process. They cover existing and newly created threads, read-only file opens, ordinary file mutation, creation of new sockets and processes, and continued access through a preopened handle. See [the policy limits](REFERENCE.md#file-access-and-process-containment). The tests do not establish that a service account has appropriate file permissions, or that Windows enforces the same restrictions.
 
 [Preopened file tests](tests/unit/files.nut) check startup limits, concurrent reads, shutdown and closed handles. The Linux [worker suite](tests/workers.py) runs request-time reads of empty, binary, shrinking and growing files. It checks that replacing a path leaves the existing handle on the original object. With `--sandbox preloaded`, the fixture serves a registered file while a separate open of a second fixture file is denied before and after worker replacement. These controls cannot keep data already held by a worker out of an application-generated response.
 

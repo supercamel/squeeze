@@ -4,7 +4,7 @@ Use this profile for services that can run with preopened resources, including J
 
 ## Run the example
 
-On Linux, from the project root with the [worker prerequisites](README.md#separate-applications) installed, run
+On Linux, from the project root with the [worker prerequisites](REFERENCE.md#worker-supervision) installed, run
 
 ```sh
 make guard
