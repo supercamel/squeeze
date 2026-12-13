@@ -24,7 +24,9 @@ app.use(function(req,res) {
 })
 // A real route behind the hook distinguishes a denial from a missing route.
 app.get("/blocked",function(req,res){res.text("restricted")})
-app.get("/",function(req,res){res.text("ok")})
+app.get("/",@(req) "ok")
+app.group("/api",{public=true,requireTLS=true}).get("/items/:id",{output={id="string"}},
+    @(req) {id=req.params.id,hidden=true})
 app.get("/public",function(req,res){res.header("Cache-Control","public, max-age=60").text("public")})
 app.get("/bad-status",function(req,res){
     res.header("X-Original","discard").text("discard")

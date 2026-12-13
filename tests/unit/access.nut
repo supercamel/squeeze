@@ -15,7 +15,7 @@ local suite=async function() {
     startup(S.Server().get("/",{authenticated=true},noop),"missing authentication provider")
     startup(S.Server().get("/",noop),"missing route access policy")
     startup(S.Server().websocket("/",noop),"missing route access policy")
-    startup(S.Server().get("/",{public=true},noop),"production routes require input schema or bodyBytes=0")
+    startup(S.Server().get("/",{public=true,bodyBytes=1},noop),"production routes require input schema or bodyBytes=0")
     startup(S.Server().post("/",{public=true,bodyBytes=0,input="integer"},noop),"production JSON input requires a body")
     startup(S.Server().websocket("/",noop,{public=true,requireOrigin=false}),"production WebSockets require same origin")
     startup(S.Server(),"production requires explicit hosts")

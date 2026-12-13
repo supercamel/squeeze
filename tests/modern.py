@@ -58,6 +58,7 @@ def batches():
     yield checked
     download = list(checked)
     download[2] = (b"GET", b"/download", b"", b"200", b"abc\x00" * 40960)
+    download[3] = (b"GET", b"/api/items/42", b"", b"200", b'{"id":"42"}')
     yield download
     for path in (b"/live", b"/known"):
         generic = list(checked)

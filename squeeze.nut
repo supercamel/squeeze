@@ -9,6 +9,6 @@ if (android && __FILE__=="share/sqgi/squeeze/squeeze.nut")
 else if (android && GLib.getenv("SQGI_APP_SHARE"))
     root = GLib.getenv("SQGI_APP_SHARE") + "/squeeze/src/"
 local S = {}
-foreach (name in ["http", "content", "stream", "websocket", "mux", "ratelimit", "security", "json", "schema", "access", "routes", "audit", "admission", "server", "workers", "applications"])
+foreach (name in ["http", "content", "stream", "websocket", "mux", "ratelimit", "security", "json", "schema", "access", "routes", "groups", "audit", "admission", "server", "workers", "applications"])
     import(root + name + ".nut")(S)
 return S

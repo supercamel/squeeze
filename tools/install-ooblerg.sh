@@ -29,6 +29,7 @@ if [[ $target == x86_64-w64-mingw32 ]]; then
     make WIN_BUILD="$out" WIN_CXX="${CXX:-x86_64-w64-mingw32-g++}" WIN_QUICHE= \
         "$out/libsqwin.dll" "$out/libsqmux.dll"
     install -d "$root/bin"
+    install -m644 tools/squeeze.cmd "$root/bin/"
     for part in win mux; do
         name=Sq${part^}-1.0
         dll=libsq$part.dll
@@ -37,6 +38,7 @@ if [[ $target == x86_64-w64-mingw32 ]]; then
         /usr/bin/g-ir-compiler --shared-library="$dll" "$gir/$name.gir" -o "$typelib/$name.typelib"
     done
 else
+    install -Dm755 tools/squeeze "$root/bin/squeeze"
     scanner=g-ir-scanner
     if [[ -n ${OOBLERG_ARM64_HELPERS:-} ]]; then scanner=$OOBLERG_ARM64_HELPERS/arm64-scanner; fi
     make BUILD="$out" QUICHE= GI_SCANNER="$scanner" CXXFLAGS="${CXXFLAGS:-} -O2" all guard

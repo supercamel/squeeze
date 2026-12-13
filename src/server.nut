@@ -322,9 +322,16 @@ return function(S) {
             if (typeof handler!="function") throw "invalid route handler"
             if (!S.token(method) || !path.len()) throw "invalid route"
             local policy=S.RoutePolicy(options,limits)
+            if (strict && (method=="GET" || method=="HEAD") &&
+                !("bodyBytes" in options) && !policy.json) policy.bodyBytes=0
             if (policy.downloadBytes && (method!="GET" || policy.bodyBytes))
                 throw "downloads require GET and bodyBytes=0"
             local route={method=method,path=path,handler=handler,policy=policy,position=routes.len()}
+            // SQGI exposes async closures as native functions without arity.
+            // Explicit req/res handlers always own the response.
+            local info=handler.getinfos()
+            if (!info.native && !info.varargs && info.parameters.len()==2)
+                route.returnsValue<-true
             if (path.find(":")==null) {
                 if (!(path in literals)) literals[path]<-[]
                 literals[path].append(route)
@@ -339,6 +346,10 @@ return function(S) {
         }
         function get(path,options,handler=null) {return route("GET",path,options,handler)}
         function post(path,options,handler=null) {return route("POST",path,options,handler)}
+        function group(prefix,options={}) {
+            configure()
+            return S.RouteGroup(this,prefix,options)
+        }
         function use(fn) {configure();hooks.append(fn); return this}
         function rate_limit(method,path,policy) {
             configure()
@@ -383,6 +394,7 @@ return function(S) {
             plan.recheck<-null
             if (req.upgrade && req.path in sockets) {
                 local route=sockets[req.path]
+                if (route.requireTLS && !req.secure) S.fail(403)
                 local grant=route.access.admit(provider,req,{})
                 if (grant) plan.recheck=grant.recheck
                 plan.handshake=S.handshake(req,route)
@@ -462,7 +474,13 @@ return function(S) {
         }
         function websocket(path,handler,options={}) {
             configure()
-            validateOptions(options,{origins="array",protocols="array",requireOrigin="bool",
+            if (typeof handler=="table" && typeof options=="function") {
+                local swap=handler
+                handler=options
+                options=swap
+            }
+            if (typeof handler!="function") throw "invalid WebSocket handler"
+            validateOptions(options,{origins="array",protocols="array",requireOrigin="bool",requireTLS="bool",
                 public="bool",authenticated="bool",permissions="array",authorize="function"})
             local protocols="protocols" in options?options.protocols:[]
             local origins="origins" in options?options.origins:[]
@@ -475,6 +493,7 @@ return function(S) {
             }
             sockets[path]<-{
                 handler=handler, protocols=clone protocols, origins=clone origins,access=S.Access(options),
+                requireTLS="requireTLS" in options && options.requireTLS,
                 sameOrigin=!("origins" in options),
                 requireOrigin=!("requireOrigin" in options) || options.requireOrigin
             }
@@ -494,6 +513,7 @@ return function(S) {
             local route
             try {
                 res.strict=strict
+                if (!req.upgrade && !choice) choice=selectRoute(req)
                 if (choice && choice.route) {
                     if ("recheck" in choice && req.body.len() && !choice.recheck()) S.fail(403)
                     local policy=choice.route.policy
@@ -564,7 +584,6 @@ return function(S) {
         }
         async function invoke(req,res,choice,deadline) {
             local upgrade=req.upgrade, path=req.path, method=req.method
-            if (!upgrade && !choice) choice=selectRoute(req)
             checkHandlerTime(req,deadline)
             foreach (hook in hooks) {
                 local proceed=await hook(req,res)
@@ -578,7 +597,12 @@ return function(S) {
             if (choice.route) {
                 if (hooks.len() && "recheck" in choice && !choice.recheck()) S.fail(403)
                 req.params=choice.params
-                await choice.route.handler(req,res)
+                if ("returnsValue" in choice.route) {
+                    local value=await choice.route.handler(req)
+                    if (choice.route.policy.output) res.json(value)
+                    else if (typeof value=="string") res.text(value)
+                    else throw "return a string or declare an output schema"
+                } else await choice.route.handler(req,res)
             } else if (choice.allowed.len()) {
                 local allowed=choice.allowed
                 if (allowed.find("OPTIONS")==null) allowed.append("OPTIONS")
@@ -862,7 +886,13 @@ return function(S) {
             }
             return bound
         }
-        function run() {if (!stopping) loop.run()}
+        function run(port=null) {
+            if (port!=null) {
+                if (services.len()) throw "server already listening"
+                listen(port)
+            }
+            if (!stopping) loop.run()
+        }
         function finishStop() {
             // A handler finishing during the grace period may still read.
             foreach (source in files) source.close()
@@ -903,6 +933,9 @@ return function(S) {
     // Standalone servers retain all strict HTTP checks on both platforms.
     S.StandaloneServer <- class extends S.Server {
         requireManaged=false
+    }
+    S.loopback <- function(limits={},rates={}) {
+        return S.StandaloneServer(limits,rates).allow_loopback()
     }
     S.DevelopmentServer <- class extends S.StandaloneServer {
         strict=false

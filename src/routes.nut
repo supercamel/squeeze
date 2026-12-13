@@ -4,6 +4,13 @@ return function(S) {
         return slash!=null && slash>0 && slash+1<name.len() && name.find("*")==null &&
             S.token(name.slice(0,slash)) && S.token(name.slice(slash+1))
     }
+    // Shorthand is confined to route declarations. Nested schemas and
+    // objects with a field named "type" use the explicit schema grammar.
+    local routeSchema=function(spec,output) {
+        if (typeof spec=="table" && spec.len() && !("type" in spec))
+            spec={type="object",fields=spec}
+        return S.schema(spec,output)
+    }
     S.RoutePolicy <- class {
         contentTypes=null
         requireTLS=false
@@ -33,8 +40,8 @@ return function(S) {
                 else if (k=="bodyBytes" && typeof v=="integer" && v>=0 && v<=limits.bodyBytes) bodyBytes=v
                 else if (k=="handlerMs" && typeof v=="integer" && v>0 && v<=limits.handlerMs) handlerMs=v
                 else if (k=="json") json=S.jsonLimits(v)
-                else if (k=="input") input=S.schema(v)
-                else if (k=="output") output=S.schema(v,true)
+                else if (k=="input") input=routeSchema(v,false)
+                else if (k=="output") output=routeSchema(v,true)
                 else if (k=="downloadBytes" && typeof v=="integer" && v>0 && v<=1073741824)
                     downloadBytes=v
                 else if (k=="validate" && typeof v=="function") validate=v

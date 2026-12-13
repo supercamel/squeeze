@@ -37,11 +37,7 @@ return function(S) {
         }
         return result
     }
-    // Trusted deployment pins. Verify at configuration and on every replacement.
-    local verify=function(filename,expected) {
-        if (typeof expected!="string" || expected.len()!=64) throw "invalid SHA-256 pin"
-        foreach (c in expected)
-            if ((c<48 || c>57) && (c<97 || c>102)) throw "invalid SHA-256 pin"
+    local digest=function(filename) {
         local stream=Gio.File.new_for_path(filename).read(null)
         local hash=GLib.Checksum.new(GLib.ChecksumType.sha256), left=268435456
         try {
@@ -54,7 +50,15 @@ return function(S) {
             }
         } catch (_) {stream.close(null);throw "cannot verify application dependency"}
         stream.close(null)
-        if (hash.get_string()!=expected) throw "application integrity mismatch"
+        return hash.get_string()
+    }
+    S.applicationDigest <- function(filename) {return digest(path(filename))}
+    // Trusted deployment pins. Verify at configuration and on every replacement.
+    local verify=function(filename,expected) {
+        if (typeof expected!="string" || expected.len()!=64) throw "invalid SHA-256 pin"
+        foreach (c in expected)
+            if ((c<48 || c>57) && (c<97 || c>102)) throw "invalid SHA-256 pin"
+        if (digest(filename)!=expected) throw "application integrity mismatch"
     }
     local requireContainer=function() {
         if (!import("SqWin","1.0").is_app_container())
@@ -153,6 +157,15 @@ return function(S) {
             count-=data.get_size()
         }
         return S.concat(pieces)
+    }
+    // Compact entry points receive a strict loopback app. The full three-
+    // argument form retains explicit host and resource configuration.
+    S.registerApplication <- function(register,app,settings,files) {
+        if (typeof register!="function") throw "expected application registration function"
+        local info=register.getinfos()
+        local compact=!info.native && !info.varargs && info.parameters.len()==2
+        local result=compact?register(app.allow_loopback()):register(app,settings,files)
+        if (result!=null && result!=app) throw "expected synchronous application setup"
     }
     S.workerSetup <- function(input) {
         local size=0

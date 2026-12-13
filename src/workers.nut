@@ -114,10 +114,8 @@ return function(S) {
             // Windows receive() installed a one-process job and workerSetup
             // verified the AppContainer. Linux installed the preloaded filter.
             app.managed=setup.production && setup.pinned && (windows || policy=="preloaded")
-            local register=setup.register
-            local result=register(app,setup.settings,setup.files)
+            S.registerApplication(setup.register,app,setup.settings,setup.files)
             app.secrets=null
-            if (result!=null && result!=app) throw "expected synchronous application setup"
             setup=null
             policy=null
         }

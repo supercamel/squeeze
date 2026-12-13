@@ -28,7 +28,7 @@ Production is the default for `S.Applications().add(name,spec)` and `S.Server()`
 
 - Use `app.allow_hosts([...])` with explicit authorities, including ports where appropriate. For a loopback-only listener, `app.allow_loopback()` accepts the bound address and localhost at its actual port, including an ephemeral port. Off loopback, configure HTTPS. Use the default browser policy. Strict cookies require Secure, HttpOnly and SameSite Lax or Strict.
 - Declare each HTTP and WebSocket route as public or authenticated. Supply a provider when any route requires authentication. WebSockets require same-origin checks.
-- Declare `bodyBytes=0` or an input schema on every HTTP route. A nonempty JSON response requires a declared output schema. Routes without an output contract can return plain text or an empty body. Declare `downloadBytes` for binary downloads. Contract mismatches detected before writing headers return a generic 500.
+- Strict GET and HEAD routes default to `bodyBytes=0` when no JSON input or body limit is specified. For other methods declare `bodyBytes=0` or an input schema. A nonempty JSON response requires a declared output schema. Routes without an output contract can return plain text or an empty body. Declare `downloadBytes` for binary downloads. Contract mismatches detected before writing headers return a generic 500.
 - Finish configuring routes, hooks, authentication, hosts and browser policy before serving. A failed registration leaves the worker unready. Check `apps.status(name)` for readiness, restarts and paused slots.
 
 ## Bounded downloads
@@ -103,7 +103,7 @@ Authorization runs before HTTP/1 body reads or a 100 Continue. Multiplexed trans
 
 Providers and authorizers can run repeatedly. Keep them free of side effects and blocking I/O. Make resource ownership checks at the data store when committing changes, especially across asynchronous work. See the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 
-WebSocket policies use the same access options in the third argument to `app.websocket(path,handler,options)`. Squeeze rechecks access before upgrade, before sending application data and before delivering each complete incoming message. A changed identity or lost grant closes the connection with 1008. Idle connections are checked at their next message boundary. Provider state must reflect revocation across workers. The application still authorizes message-specific operations. See [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
+WebSocket policies accept the same access options in `app.websocket(path,options,handler)` or `app.websocket(path,handler,options)`. Set `requireTLS=true` to require a secure upgrade. Squeeze rechecks access before upgrade, before sending application data and before delivering each complete incoming message. A changed identity or lost grant closes the connection with 1008. Idle connections are checked at their next message boundary. Provider state must reflect revocation across workers. The application still authorizes message-specific operations. See [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
 
 ## JSON contracts
 

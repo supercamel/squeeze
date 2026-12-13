@@ -6,7 +6,29 @@ Squeeze is a standalone HTTP server library for SQGI Squirrel. The default serve
 
 **[Production is the default](PRODUCTION.md)** — Start a managed application with `S.Applications()`. Its `S.Server` requires a verified module, platform containment (Linux preloaded filter or Windows AppContainer and Job Object), explicit hosts, route access declarations and bounded input and output contracts. The supervisor partitions application budgets across workers. There is no automatic fallback if containment is unavailable.
 
-## Run
+## Start with one file
+
+Save this as `site.nut`. The launcher supplies a strict loopback server and starts listening after the module registers its routes.
+
+```squirrel
+return function(app) {
+    app.get("/", {public=true}, @(req) "Hello from Squeeze!")
+}
+```
+
+Run `./tools/squeeze run site.nut` and visit [localhost:8080](http://localhost:8080/). On Windows use `.\tools\squeeze.cmd run site.nut`. You can also run `sqgi src/cli.nut run site.nut` on either platform. The [quick example](examples/quick.nut) adds JSON routes. With the launchers on your PATH, the commands are simply `squeeze run`, `squeeze build` and `squeeze serve`.
+
+| Command | Behavior |
+|---|---|
+| `squeeze run site.nut --port 8080` | Runs the registration module in one process with strict HTTP checks on loopback. No worker sandbox or pin. |
+| `squeeze build site.nut` | Writes or replaces `site.squeeze` with a version and the module's SHA-256 digest. The build reads the file without executing it. |
+| `squeeze serve site.squeeze --workers 4 --port 8080` | Verifies the adjacent `site.nut` and starts a managed loopback pool. Announces readiness once all workers report in. |
+
+The default port is 8080. Use `--port 0` to allocate a free port. Managed serving defaults to two workers. The CLI reserves a virtual memory allowance of at least 512 MiB per worker and partitions the default aggregate budgets across the pool. Use `S.Applications` for public TLS, dependency pins, per-application settings, file access or custom budgets.
+
+**Keep the manifest and module together in a trusted directory.** Build after reviewing changes and deploy both files. The manifest checks one file and carries no signature. Someone who can change both files can replace the application. The supervisor and every new worker verify the pin. Managed serving requires the Linux worker prerequisites or a Windows AppContainer with the necessary grants. Startup fails if containment is unavailable.
+
+## Managed example
 
 On Linux, install the [worker prerequisites](#worker-supervision) and libseccomp development headers, then run the [two-worker example](examples/production.nut) as an unprivileged user.
 
@@ -141,30 +163,55 @@ For the Linux example with all protocols built, [sqgipkg.hybrid.json](sqgipkg.hy
 
 ## Write a server
 
-For a standalone server, save this beside `squeeze.nut`. Configure the host policy and all routes before binding. Use `allow_loopback()` to accept the bound loopback address and localhost at the assigned port, or `allow_hosts([...])` for an explicit authority list.
+For a direct script beside `squeeze.nut`, use the SQGI file import. `S.loopback(limits, rates)` is shorthand for `S.StandaloneServer(limits, rates).allow_loopback()`. It accepts the bound loopback address and localhost at the assigned port. Use `app.listen(...)` or `app.listen_https(...)` followed by `app.run()` when you need explicit listener control.
 
 ```squirrel
 local S = import("squeeze.nut")
-local app = S.StandaloneServer({bodyBytes=262144, connections=64}).allow_loopback()
+local app = S.loopback()
+app.get("/", {public=true}, @(req) "Hello!")
 
-app.get("/hello/:name", {
-    public=true, bodyBytes=0,
-    output={type="object",fields={hello="string"}}
-}, function(req, res) {
-    res.json({hello=req.params.name})
-})
-
-app.websocket("/ws", async function(ws, req) {
+app.websocket("/ws", {public=true}, async function(ws, req) {
     while (true) {
         local msg = await ws.receive()
         if (msg == null) break
         await ws.send(msg.data, msg.binary)
     }
-}, {public=true})
+})
 
-app.listen(8080)
-app.run()
+app.run(8080)
 ```
+
+### Returning values
+
+A Squirrel handler with exactly one request parameter returns plain text by default. With an `output` schema Squeeze projects and encodes the result as JSON, including strings and scalar values. Returning a table without a schema fails. Use the two-parameter form `function(req, res)` for explicit status, headers, cookies and streaming. Its return value is ignored. SQGI hides the arity of native and async closures, so use `async function(req, res)` or return a task from a normal one-parameter handler such as `@(req) lookup(req.params.id)`.
+
+```squirrel
+app.post("/sum", {
+    public=true, bodyBytes=256,
+    input={a="integer", b="integer"},
+    output={sum="integer"}
+}, function(req) {
+    local v = req.json()
+    return {sum=v.a + v.b}
+})
+```
+
+Route-level `input` and `output` accept a nonempty field map as shorthand for `{type="object", fields=...}`. Use the full grammar for nested objects, empty maps and fields named `type`. The same validation, field permissions and output projection apply to both forms.
+
+### Route groups
+
+```squirrel
+// Configure app.authenticate(provider) before listening.
+local api = app.group("/api", {authenticated=true, requireTLS=true})
+local users = api.group("/users", {permissions=["users.read"]})
+users.get("/:id", {output={id="string"}}, @(req) {id=req.params.id})
+```
+
+Groups expand into normal routes in registration order. Use a prefix like `/api`, an empty child path for the prefix itself, or `/` for its trailing slash. Access must be declared on the route or inherited. A child can require authentication on a public group, add required permissions, require TLS, and lower `handlerMs` or `bodyBytes`. It cannot remove authentication, replace an inherited `authorize` function, relax TLS or raise limits. Group restrictions apply only to routes registered through that group.
+
+WebSockets accept both `app.websocket(path, options, handler)` and the original `app.websocket(path, handler, options)`. Use `group.websocket(path, options, handler)` to inherit access and TLS. Omit `options` when inheriting the entire policy. HTTP body and handler limits are invalid WebSocket options.
+
+### Handler details
 
 - Use `app.route(method, path, policy, handler)` for other methods. Routes match in registration order. Parameters capture one nonempty segment. An explicit HEAD handler takes precedence over the GET fallback.
 - The server selects the route before hooks run. Hooks can still short-circuit dispatch, including a WebSocket upgrade. Changing the request path or method in a hook cannot switch handlers. The server retains the original HTTP version, [HEAD semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.2) and WebSocket negotiation across application callbacks. Return `false` to end dispatch and send the current response. Handlers may be asynchronous. Use `req.cancelled` to stop application work after a handler deadline.
@@ -196,7 +243,7 @@ app.post("/label", {
 })
 ```
 
-- Registration snapshots the policy. Body and handler limits can only tighten the server defaults. Set `bodyBytes=0` to prohibit nonempty or chunked bodies. A GET policy also covers implicit HEAD.
+- Registration snapshots the policy. Body and handler limits can only tighten the server defaults. Set `bodyBytes=0` to prohibit nonempty or chunked bodies. Strict GET and HEAD routes default to zero unless they declare JSON input or an explicit body limit. A GET policy also covers implicit HEAD.
 - `requireTLS` rejects plaintext with 403. `contentTypes` matches exact media types case-insensitively, permits an optional UTF-8 charset and rejects Content-Encoding or other parameters with 415.
 - HTTP/1 checks declared sizes and media types before 100 Continue or body reads. Chunked input is charged incrementally. HTTP/2 and HTTP/3 check after bounded native buffering and before copying into Squirrel. CORS preflights and WebSocket upgrades use separate policies.
 - `json={}` requires application/json unless you supply a content type list. It parses once before hooks and caches the result for `req.json()`. Without a JSON route policy, `req.json()` parses on demand with the same default bounds. Validate the decoded value against your own schema.

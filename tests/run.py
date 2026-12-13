@@ -38,6 +38,8 @@ def main():
             run("sqgi", str(script.relative_to(ROOT)))
     run(sys.executable, "tests/integration.py")
     linux = sys.platform.startswith("linux")
+    managed = linux and (build / "SqGuard-1.0.typelib").is_file() and shutil.which("prlimit")
+    run(sys.executable, "tests/cli.py", *(["--managed"] if managed else []))
     if args.workers or args.sandbox or (linux and shutil.which("prlimit")) or (windows and (build / "SqWin-1.0.typelib").exists()):
         run("sqgi", "tests/unit/workers.nut")
         run("sqgi", "tests/pool.nut")

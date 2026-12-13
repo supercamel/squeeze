@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if [ -f "$root/squeeze.nut" ] && [ -x "$root/tools/run-sqgi" ]; then
+    exec "$root/tools/run-sqgi" "$root/src/cli.nut" "$@"
+fi
+export GI_TYPELIB_PATH="$root/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec sqgi "$root/share/sqgi/squeeze/src/cli.nut" "$@"
