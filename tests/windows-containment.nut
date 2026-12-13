@@ -52,7 +52,11 @@ local ready=false
 sqgi.timeout_add(100,function() {
     ready=apps.ready()
     if (!ready && !apps.status("test").quarantined) return true
-    if (!ready) diagnose(apps.pools.test)
+    if (!ready) {
+        local pool=apps.pools.test
+        print("Fixture launched "+(pool.slots[0].started!=0)+" times restarted "+pool.restarts+"\n")
+        diagnose(pool)
+    }
     apps.stop()
     return false
 })

@@ -310,7 +310,9 @@ return function(S) {
             local flags=Gio.SubprocessFlags.stdin_pipe|Gio.SubprocessFlags.stdout_pipe
             // SQGI exception dumps can include local variables. Keep per-app
             // diagnostics out of a shared supervisor error stream.
-            if (startup) flags=flags|Gio.SubprocessFlags.stderr_silence
+            // Use a separate pipe on Windows so a contained worker does
+            // not need to open a null device. Never merge it with heartbeats.
+            if (startup) flags=flags|(win?Gio.SubprocessFlags.stderr_pipe:Gio.SubprocessFlags.stderr_silence)
             launcher=Gio.SubprocessLauncher.new(flags)
             launcher.set_environ(environment)
             if (!win) {
@@ -320,6 +322,12 @@ return function(S) {
             }
             socket=sock
             return inetBound(sock).get_port()
+        }
+        async function discardErrors(pipe) {
+            while (true) {
+                local bytes=await pipe.read_bytes_async(4096,0)
+                if (!bytes.get_size()) return
+            }
         }
         async function monitor(slot,child) {
             if (win) {
@@ -372,7 +380,9 @@ return function(S) {
             slot.planned=false
             slot.child=child
             local owner=this
-            monitor(slot,child).catch(function(_) {if (slot.child==child) child.force_exit()})
+            local failed=function(_) {if (slot.child==child) child.force_exit()}
+            if (win && startup) discardErrors(child.get_stderr_pipe()).catch(failed)
+            monitor(slot,child).catch(failed)
             child.wait_async().then(function(_) {
                 slot.child=null
                 if (slot.planned) slot.next=0
