@@ -42,4 +42,10 @@ cd squeeze
 - [Embed Squeeze in an existing app](https://squeeze.readthedocs.io/en/latest/start/embed/) and let your app run the event loop.
 - See the [technical reference](REFERENCE.md) for protocol support, worker configuration, tests and benchmarks.
 
-**Before deploying** — `squeeze run` listens only on your machine. Squeeze is early in development, with limited production use and no independent security audit. Review the [production guide](PRODUCTION.md) and [operating limits](LIMITS.md) before making a service public.
+## Security and testing
+
+Squeeze was built with help from frontier AI models and follows a security-first design. For example, every production route must declare who can access it, even when the route is public.
+
+Defensive testing is ongoing. The [regression suite](SECURITY-REGRESSIONS.md) checks how Squeeze handles malformed requests, denied access and interrupted uploads, drawing on lessons from real incidents in other web servers and frameworks.
+
+`squeeze run` listens only on your machine. Before making a service public, review the [production guide](PRODUCTION.md) and [operating limits](LIMITS.md).

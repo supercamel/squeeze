@@ -41,5 +41,10 @@ Run `squeeze run site.nut` and open [127.0.0.1:8080](http://127.0.0.1:8080/). Fr
 
 HTTP/1.0, HTTP/1.1 and WebSockets use SQGI and GIO. [HTTP/2 and HTTP/3](deploy/tls.md) require optional native bindings. The same application routes handle all enabled HTTP versions.
 
-!!! note "Project status"
-    Squeeze is early in development. Its automated tests cover specific behaviors. It has limited production history and no independent security audit. Read the [deployment considerations](../LIMITS.md#deployment-considerations) before exposing a listener.
+## Security and testing
+
+Squeeze was built with help from frontier AI models. Its security-first design makes access decisions explicit. In the [production profile](../PRODUCTION.md#what-startup-enforces), every route must declare whether it is public or requires authentication. Even the greeting above declares `public = true`.
+
+Defensive testing is ongoing. The [test suite](contributing/testing.md) checks that denied requests never reach protected handlers, interrupted uploads release resources and other clients can continue to use the server. The [security regression guide](../SECURITY-REGRESSIONS.md) connects these checks to real incidents in other projects and explains what each test covers.
+
+Review the [deployment considerations](../LIMITS.md#deployment-considerations) before making a service public.
