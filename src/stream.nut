@@ -217,38 +217,46 @@ return function(S) {
             local charge=res.charge
             if (charge) charge.output(res.body.len())
             local head=S.serialize(res,req.version,keep,limits)
-            if (rates && !res.producer && req.method!="HEAD") rates.payload(peer,"download",res.body.len())
+            local producer=res.producer, remaining=res.streamLength
+            if (rates && !producer && req.method!="HEAD") rates.payload(peer,"download",res.body.len())
             arm(limits.writeMs)
             committed=true
-            if (!res.producer && req.method!="HEAD" && res.body.len()<=16384) {
+            if (!producer && req.method!="HEAD" && res.body.len()<=16384) {
                 await send(head+res.body)
                 return
             }
             await send(head)
             if (req.method=="HEAD") return
-            if (!res.producer) {
+            if (!producer) {
                 if (res.body.len()) await send(res.body)
                 return
             }
-            local chunked=req.version=="HTTP/1.1", conn=this, done=false
+            local chunked=remaining==null && req.version=="HTTP/1.1", conn=this, done=false
             local write=async function(data) {
                 if (done || typeof data!="string" || data.len()>conn.limits.responseBytes)
                     throw "invalid stream chunk"
                 if (!data.len()) return
                 if (conn.writing) throw "stream unavailable"
+                if (remaining!=null && data.len()>remaining) throw "stream length exceeded"
                 if (charge) charge.output(data.len())
                 try {
                     if (rates) rates.payload(conn.peer,"download",data.len())
                     if (chunked) await conn.send(format("%x\r\n",data.len())+data+"\r\n")
                     else await conn.send(data)
+                    if (remaining!=null) remaining-=data.len()
                 } catch (e) {
+                    done=true
                     if (charge) charge.output(0)
                     throw e
                 }
                 if (charge) charge.output(0)
             }
-            try { await res.producer(write) }
+            try { await producer(write) }
             catch (e) { done=true; throw e }
+            if (done || writing || (remaining!=null && remaining!=0)) {
+                done=true
+                throw "incomplete stream"
+            }
             done=true
             if (chunked) await send("0\r\n\r\n")
         }

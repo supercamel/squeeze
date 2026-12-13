@@ -205,6 +205,7 @@ return function(S) {
         headers=null
         body=""
         producer=null
+        streamLength=null
         secure=false
         issuedCookies=null
         charge=null
@@ -254,8 +255,11 @@ return function(S) {
                 if (body!=projected || mime!="application/json") throw "expected projected JSON response"
             } else if (mime!="text/plain; charset=utf-8") throw "expected plain text response"
         }
-        function stream(fn,mime="application/octet-stream") {
+        function stream(fn,mime="application/octet-stream",length=null) {
+            if (typeof fn!="function" || (length!=null && (typeof length!="integer" || length<0)))
+                throw "invalid response stream"
             producer=fn
+            streamLength=length
             return header("Content-Type",mime)
         }
     }
@@ -266,6 +270,8 @@ return function(S) {
             n>lim.responseBytes || res.headers.len()>lim.headers) throw "invalid response"
         local empty=code==204 || code==205 || code==304
         if ((empty && (n || res.producer)) || (n && res.producer)) throw "invalid response body"
+        if (res.streamLength!=null && (typeof res.producer!="function" ||
+            typeof res.streamLength!="integer" || res.streamLength<0)) throw "invalid response stream"
         local reason=code in S.reason?S.reason[code]:""
         local buf=version+" "+code+" "+reason+"\r\n"
         local seen={}
@@ -282,7 +288,8 @@ return function(S) {
         }
         if (!("date" in seen)) buf+="Date: "+S.httpDate(GLib.DateTime.new_now_utc())+"\r\n"
         if (res.producer) {
-            if (!multiplexed && version=="HTTP/1.1") buf+="Transfer-Encoding: chunked\r\n"
+            if (res.streamLength!=null) buf+="Content-Length: "+res.streamLength+"\r\n"
+            else if (!multiplexed && version=="HTTP/1.1") buf+="Transfer-Encoding: chunked\r\n"
         } else if (code!=204 && code!=304) buf+="Content-Length: "+n+"\r\n"
         if (!keep) buf+="Connection: close\r\n"
         if (buf.len()+2>lim.headerBytes) throw "response headers too large"

@@ -296,6 +296,20 @@ local suite=async function() {
         T.check(calls==2 && other.codec.results[4].body=="ok" &&
                 !app.producers && !other.waiting.len() && mux.codec.order.len()==(stop?0:1),"capacity reused")
     }
+    T.section("fixed stream lengths on multiplexed connections")
+    foreach (h2 in [true,false]) foreach (method in ["GET","HEAD"]) foreach (size in [2,3,4,100]) {
+        local app=S.DevelopmentServer({responseBytes=32}), mux=makeMux(h2,app), called=false
+        app.get("/",function(req,res) {
+            res.stream(async function(write){called=true;await write("abc")},"text/plain",size)
+        })
+        mux.codec.add(1,"/","",method)
+        await mux.dispatch(mux.codec.next())
+        local result=mux.codec.results[1], ok=method=="HEAD" || size==3
+        T.equal(result.code,ok?200:500,"validate before queueing")
+        T.equal(result.body,method=="GET" && ok?"abc":"","exact payload")
+        if (ok) T.check(result.head.find("Content-Length: "+size+"\r\n")!=null,"declared size")
+        if (method=="HEAD") T.check(!called,"no production on HEAD")
+    }
     T.section("response budget across HTTP versions and cancellation")
     foreach (h2 in [true,false]) foreach (stream in [false,true]) foreach (cancel in [true,false]) {
         local app=S.DevelopmentServer({outputBytes=6,outputBytesPerIp=5}), held=makeMux(h2,app), other=makeMux(!h2,app)

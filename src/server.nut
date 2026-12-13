@@ -736,6 +736,14 @@ return function(S) {
                     throw "Squeeze hybrid TLS backend unavailable"
             }
             local cert=Gio.TlsCertificate.new_from_files(options.certificate,options.private_key)
+            // GnuTLS initializes a second trust list on its first connection.
+            // Do this on memory streams before a preloaded worker loses
+            // filesystem access. No handshake or network traffic is needed.
+            local backend=tls.get_server_connection_type()
+            if (backend && backend==import("GObject").type_from_name("GTlsServerConnectionGnutls")) {
+                local io=Gio.SimpleIOStream.new(Gio.MemoryInputStream.new(),Gio.MemoryOutputStream.new_resizable())
+                Gio.TlsServerConnection.new(io,cert)
+            }
             local h2="http2" in options && options.http2?import("SqMux","1.0"):null
             local h3="http3" in options && options.http3
             if ((h2 || h3) && !codecBudget) {

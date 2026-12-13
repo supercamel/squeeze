@@ -61,6 +61,11 @@ return function(S) {
         if (start>end) S.fail(416)
         return [start,end]
     }
+    S.byteRange <- function(value,size) {
+        if (typeof size!="integer" || size<0 || size>922337203685477580)
+            throw "invalid representation size"
+        return byteRange(value,size)
+    }
     // Register immutable byte strings. No path from a request reaches the filesystem.
     S.asset <- function(data,mime,compress=false) {
         local tag=etag(data)

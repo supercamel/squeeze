@@ -114,6 +114,9 @@ return function(S) {
                 }
                 if (res.producer && !headOnly) {
                     // The native codecs take one bounded buffer per response.
+                    local promised=res.streamLength
+                    if (promised!=null && (typeof promised!="integer" || promised<0 ||
+                        promised>lim.responseBytes)) throw "invalid response stream"
                     local parts=[], remaining=lim.responseBytes
                     local write=async function(data) {
                         if (req.cancelled || parts==null || typeof data!="string") throw "invalid stream chunk"
@@ -125,9 +128,14 @@ return function(S) {
                     }
                     try {await bounded(id,req,lim.writeMs,charge,@() owner.withProducer(charge.ip,@() res.producer(write)))}
                     catch (e) {parts=null; throw e}
+                    if (promised!=null && promised!=lim.responseBytes-remaining) {
+                        parts=null
+                        throw "stream length mismatch"
+                    }
                     res.body=S.concat(parts)
                     parts=null
                     res.producer=null
+                    res.streamLength=null
                 }
                 charge.output(res.body.len())
                 plan.policy.apply(res,plan)

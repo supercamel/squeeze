@@ -107,5 +107,42 @@ local suite=async function() {
                     (head.find("Connection: close")!=null)==(v=="HTTP/1.0") &&
                     body==(method=="HEAD"?"":expected),v+" "+method+" width="+width)
         }
+    T.section("known length framing and partial writes")
+    foreach (version in ["HTTP/1.0","HTTP/1.1"]) foreach (method in ["GET","HEAD"]) {
+        foreach (size in [0,1,7,33]) {
+            local conn=T.stream([],{responseBytes=3},1), calls=0
+            local res=S.Response().stream(async function(write) {
+                ++calls
+                for (local i=0;i<size;++i) await write("x")
+            },"text/plain",size)
+            await conn.reply({method=method,version=version},res,true)
+            conn.disarm()
+            local wire=conn.raw.output(), content=wire.slice(wire.find("\r\n\r\n")+4)
+            T.check(wire.find("Content-Length: "+size+"\r\n")!=null &&
+                wire.find("Transfer-Encoding")==null && calls==(method=="GET"?1:0) &&
+                content.len()==(method=="GET"?size:0),"fixed stream "+method+" "+size)
+        }
+    }
+    foreach (n in [-1,"3",3.0,true])
+        T.rejects(@() S.Response().stream(function(_){},"text/plain",n),"invalid response stream","length type")
+    foreach (n in [0,1,3]) {
+        local conn=T.stream([]), failure=null
+        local res=S.Response().stream(async function(write){await write("ab")},"text/plain",n)
+        try {await conn.reply({method="GET",version="HTTP/1.1"},res,true)} catch (e) {failure=e}
+        conn.disarm()
+        local wire=conn.raw.output()
+        T.equal(failure,n==3?"incomplete stream":"stream length exceeded","length mismatch")
+        T.equal(wire.slice(wire.find("\r\n\r\n")+4),n==3?"ab":"","excess never sent")
+    }
+    T.section("byte range selection for streamed representations")
+    foreach (item in [["bytes=0-0",0,0],["bytes=-5",95,99],["bytes=7-",7,99],
+        ["bytes=13-200",13,99],["bytes=0-999999999999999999999",0,99]]) {
+        local pair=S.byteRange(item[0],100)
+        T.check(pair[0]==item[1] && pair[1]==item[2],item[0])
+    }
+    foreach (value in ["bytes=1-0","bytes=-0","bytes=100-","bytes=2-x"])
+        T.rejects(@() S.byteRange(value,100),416,"range rejected")
+    T.rejects(@() S.byteRange("bytes=0-",0),416,"empty representation")
+
 }
 T.run(suite)
