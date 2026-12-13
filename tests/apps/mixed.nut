@@ -5,12 +5,12 @@ local S=import(dir+"/../../squeeze.nut")
 local apps=S.Applications()
 local news=apps.add("news",{
     script=dir+"/../../examples/04-workers/apps/news.nut",
-    sha256="04c572e374bbf6da630583f39cd2f912fed29dd46d90338f680beec619c280be",pool={workers=1},
+    sha256="75895f55c6615ea8283251a502d9b7f275356fb374a7bb0adc0309cdd7af3ac1",pool={workers=1},
     files={bulletin={path=dir+"/a.txt",maxBytes=32}}
 })
 local status=apps.add("status",{
     script=dir+"/../../examples/04-workers/apps/status.nut",
-    sha256="dd770f6ac86a751c619523a78dc35d7687c2dbfd6c8fdbdf89cd40e826362c1c",pool={workers=1},
+    sha256="7dd1536d96f85b2e5c6a7bf87816df255e58171d4d9e17224e9a33d131de2a47",pool={workers=1},
     settings={label="Private status"},
     tls={certificate=vargv[0],private_key=vargv[0]+".key",minTls="1.3"}
 })
