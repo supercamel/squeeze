@@ -5,4 +5,4 @@ tools/run-sqgi text eol=lf
 tools/squeeze text eol=lf
 tools/squeeze.cmd text eol=crlf
 tools/with-tls text eol=lf
-examples/apps/bulletin.txt text eol=lf
+examples/04-workers/apps/bulletin.txt text eol=lf

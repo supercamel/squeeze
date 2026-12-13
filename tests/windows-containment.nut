@@ -5,10 +5,10 @@ local S=import(dir+"/../squeeze.nut")
 local isolated=vargv.len()==1 && vargv[0]=="contained"
 if (win.is_app_container()!=isolated) throw "unexpected Windows process isolation"
 local apps=S.Applications()
-local spec={script=dir+"/../examples/apps/strict.nut",
+local spec={script=dir+"/../examples/04-workers/apps/strict.nut",
     sha256=GLib.compute_checksum_for_bytes(GLib.ChecksumType.sha256,
-        GLib.Bytes.new(GLib.file_get_contents(dir+"/../examples/apps/strict.nut"))),
-    files={bulletin={path=dir+"/../examples/apps/bulletin.txt",stream=true,maxBytes=4096}},
+        GLib.Bytes.new(GLib.file_get_contents(dir+"/../examples/04-workers/apps/strict.nut"))),
+    files={bulletin={path=dir+"/../examples/04-workers/apps/bulletin.txt",stream=true,maxBytes=4096}},
     pool={workers=1}}
 if (!isolated) {
     local refused=false

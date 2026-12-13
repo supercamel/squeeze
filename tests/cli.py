@@ -62,7 +62,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="squeeze app ") as tmp:
         module = Path(tmp) / "demo site.nut"
         manifest = module.with_suffix(".squeeze")
-        shutil.copyfile(ROOT / "examples/quick.nut", module)
+        shutil.copyfile(ROOT / "examples/01-basics/quick.nut", module)
         invoke("--help")
         for args in [("run", module, "--port", "-1"), ("run", module, "--port", "65536"),
                      ("run", module, "--port", "0", "--port", "0"), ("run", module, "--workers", "2"),
@@ -73,7 +73,7 @@ def main():
         # Building hashes bytes without executing application code.
         module.write_text('throw "must never run during build"\n', encoding="utf-8")
         invoke("build", module)
-        shutil.copyfile(ROOT / "examples/quick.nut", module)
+        shutil.copyfile(ROOT / "examples/01-basics/quick.nut", module)
         invoke("build", module)
         pin = json.loads(manifest.read_bytes())
         assert pin == {"version": 1, "sha256": hashlib.sha256(module.read_bytes()).hexdigest()}

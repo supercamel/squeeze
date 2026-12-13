@@ -1,5 +1,5 @@
 local GLib=import("GLib")
-local Squeeze=import(GLib.path_get_dirname(__FILE__)+"/../squeeze.nut")
+local Squeeze=import(GLib.path_get_dirname(__FILE__)+"/../../squeeze.nut")
 if (vargv.len()==2 || vargv.len()>4 || (vargv.len()==4 && ["h2","h3"].find(vargv[3])==null))
     throw "usage: server.nut [port [cert.pem key.pem [h2|h3]]]"
 local app=Squeeze.StandaloneServer().allow_loopback()

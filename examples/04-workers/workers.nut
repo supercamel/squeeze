@@ -1,5 +1,5 @@
 local GLib=import("GLib")
-local S=import(GLib.path_get_dirname(__FILE__)+"/../squeeze.nut")
+local S=import(GLib.path_get_dirname(__FILE__)+"/../../squeeze.nut")
 if (S.isWorker()) {
     local app=S.StandaloneServer().allow_loopback()
     app.get("/",{public=true,bodyBytes=0},function(req,res){res.text("hello from a Squeeze worker\n")})

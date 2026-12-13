@@ -1,0 +1,74 @@
+site_name: Squeeze
+site_description: Build HTTP servers in SQGI Squirrel with GLib and GIO.
+repo_url: https://github.com/supercamel/squeeze
+repo_name: GitHub
+edit_uri: ""
+site_dir: build/docs
+strict: true
+theme:
+  name: readthedocs
+  custom_dir: docs-theme
+  highlightjs: false
+  navigation_depth: 3
+  collapse_navigation: true
+  sticky_navigation: false
+
+plugins:
+  - search:
+      separator: '[\s(),={}/\-]+'
+hooks:
+  - tools/docs.py
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - fenced_code
+  - codehilite:
+      guess_lang: false
+  - toc:
+      permalink: true
+      toc_depth: 3
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
+extra_css:
+  - assets/squeeze.css
+extra_javascript:
+  - assets/copy.js
+nav:
+  - Overview: index.md
+  - Get started:
+      - Windows with Ooblerg: start/windows.md
+      - Installation: start/install.md
+      - Your first API: start/tutorial.md
+      - Examples by difficulty: start/examples.md
+  - Guides:
+      - Build a task API: guides/tasks.md
+      - Protect a route: guides/access.md
+      - Files and streaming: guides/files.md
+      - WebSockets: guides/websockets.md
+      - GTK4 and Android: guides/gtk.md
+  - Reference:
+      - API index: reference/api.md
+      - Command line: reference/cli.md
+      - Servers and listeners: reference/servers.md
+      - Routes and hooks: reference/routes.md
+      - Requests and responses: reference/messages.md
+      - JSON and schemas: reference/json.md
+      - Browser policy and cookies: reference/browser.md
+      - Operating limits: reference/limits.md
+      - Rate limits: reference/rates.md
+  - Deployment:
+      - HTTPS and protocols: deploy/tls.md
+      - Workers and applications: deploy/workers.md
+      - Production profile: deploy/production.md
+      - Monitoring and shutdown: deploy/monitoring.md
+      - Troubleshooting: deploy/troubleshooting.md
+  - Contributing:
+      - Tests and benchmarks: contributing/testing.md
+      - Security regressions: contributing/regressions.md
+      - Build the docs: contributing/docs.md

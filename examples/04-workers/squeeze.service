@@ -11,7 +11,7 @@ WorkingDirectory=/opt/squeeze
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=GI_TYPELIB_PATH=/opt/squeeze/build
 Environment=LD_LIBRARY_PATH=/opt/squeeze/build
-ExecStart=/usr/local/bin/sqgi /opt/squeeze/examples/workers.nut 8080 preloaded
+ExecStart=/usr/local/bin/sqgi /opt/squeeze/examples/04-workers/workers.nut 8080 preloaded
 KillMode=mixed
 TimeoutStopSec=20s
 Restart=on-failure

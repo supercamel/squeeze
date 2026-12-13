@@ -1,6 +1,6 @@
 local GLib=import("GLib")
 local dir=GLib.path_get_dirname(__FILE__)
-local S=import(dir+"/../squeeze.nut")
+local S=import(dir+"/../../squeeze.nut")
 local apps=S.Applications()
 // Pin the reviewed module at release time. Update only after reviewing changes.
 apps.add("demo",{

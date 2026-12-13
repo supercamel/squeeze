@@ -1,6 +1,6 @@
 local GLib=import("GLib")
 local dir=GLib.path_get_dirname(__FILE__)
-local S=import(dir+"/../squeeze.nut")
+local S=import(dir+"/../../squeeze.nut")
 if (vargv.len()>3 || (vargv.len()==3 && vargv[2]!="portable"))
     throw "usage: applications.nut [newsPort [statusPort [portable]]]"
 local apps=S.Applications()

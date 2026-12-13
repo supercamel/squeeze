@@ -39,9 +39,9 @@ static void run(const fs::path &dir, PSID sid) {
         fs::copy_file(fs::path("build/windows")/name,dir/"runtime"/name);
     fs::copy("src",dir/"src",fs::copy_options::recursive);
     fs::copy_file("squeeze.nut",dir/"squeeze.nut");
-    fs::create_directories(dir/"examples/apps");
+    fs::create_directories(dir/"examples/04-workers/apps");
     for (auto name:{"strict.nut","bulletin.txt"})
-        fs::copy_file(fs::path("examples/apps")/name,dir/"examples/apps"/name);
+        fs::copy_file(fs::path("examples/04-workers/apps")/name,dir/"examples/04-workers/apps"/name);
     fs::create_directory(dir/"tests");
     fs::copy_file("tests/windows-containment.nut",dir/"tests/windows-containment.nut");
     auto bin=(dir/"runtime").wstring();

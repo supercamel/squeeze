@@ -8,7 +8,7 @@ On Linux, from the project root with the [worker prerequisites](README.md#separa
 
 ```sh
 make guard
-./tools/run-sqgi examples/production.nut
+./tools/run-sqgi examples/04-workers/production.nut
 ```
 
 In another terminal, try the public routes.
@@ -20,7 +20,7 @@ curl -H 'Origin: http://127.0.0.1:8082' -H 'Content-Type: application/json' \
      --data '{"a":30,"b":12}' http://127.0.0.1:8082/sum
 ```
 
-The range request returns `The`. The sum request returns `{"sum":42}`. An extra input field yields 400. The [supervisor](examples/production.nut) pins the exact bytes of the [application module](examples/apps/strict.nut). After reviewing a change to that module, update the configured digest using `sha256sum examples/apps/strict.nut`. Line ending changes affect the digest.
+The range request returns `The`. The sum request returns `{"sum":42}`. An extra input field yields 400. The [supervisor](examples/04-workers/production.nut) pins the exact bytes of the [application module](examples/04-workers/apps/strict.nut). After reviewing a change to that module, update the configured digest using `sha256sum examples/04-workers/apps/strict.nut`. Line ending changes affect the digest.
 
 ## What startup enforces
 
@@ -33,13 +33,13 @@ Production is the default for `S.Applications().add(name,spec)` and `S.Server()`
 
 ## Bounded downloads
 
-The [demo supervisor](examples/production.nut) supplies this entry in the application specification. Each worker opens the file once before lockdown.
+The [demo supervisor](examples/04-workers/production.nut) supplies this entry in the application specification. Each worker opens the file once before lockdown.
 
 ```squirrel
 files={bulletin={path=dir+"/apps/bulletin.txt",maxBytes=4096,stream=true}}
 ```
 
-Register the resulting handler in the [application module](examples/apps/strict.nut).
+Register the resulting handler in the [application module](examples/04-workers/apps/strict.nut).
 
 ```squirrel
 app.get("/bulletin",{public=true,bodyBytes=0,downloadBytes=4096},files.bulletin)

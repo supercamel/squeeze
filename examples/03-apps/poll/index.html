@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Squeeze · Juice bar poll</title>
+  <link rel="stylesheet" href="/poll.css">
+  <script defer src="/poll.js"></script>
+</head>
+<body>
+  <main>
+    <header><strong>Squeeze</strong><span>Juice bar poll</span></header>
+    <h1>What should we<br>press next?</h1>
+    <p>Pick a flavour to cast a vote.</p>
+    <div id="drinks" aria-label="Flavours" role="group"></div>
+    <template id="option">
+      <button type="button">
+        <span class="slice" aria-hidden="true"></span>
+        <span class="name"></span>
+        <span class="share"></span>
+        <progress max="100" aria-hidden="true"></progress>
+      </button>
+    </template>
+    <footer><span id="total"></span><button id="refresh" type="button">Refresh results</button></footer>
+    <p id="status" role="status">Loading the menu…</p>
+    <noscript>Turn on JavaScript to vote.</noscript>
+  </main>
+</body>
+</html>

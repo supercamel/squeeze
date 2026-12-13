@@ -1,6 +1,6 @@
 {
   "name": "SqueezeHybrid",
-  "entry": { "path": "examples/server.nut", "source_root": "." },
+  "entry": { "path": "examples/02-http/server.nut", "source_root": "." },
   "desktop_terminal": true,
   "scripts": ["squeeze.nut"],
   "files": [

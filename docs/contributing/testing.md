@@ -1,0 +1,61 @@
+# Tests and benchmarks
+
+Run from the repository root with SQGI on PATH. The basic suite uses Python 3, OpenSSL and a GIO TLS backend. It creates temporary credentials and local listeners. Use a regular user account for worker tests.
+
+## Start small
+
+~~~sh
+sqgi tests/unit.nut
+python3 tests/examples.py
+python3 tests/cli.py
+python3 tests/run.py
+~~~
+
+The first three commands are focused checks. The last runs the unit suites, integration, examples and CLI checks, and selects available worker tests. Read the output for skipped optional components. On Windows use `python` if that is the available interpreter.
+
+| Area | Additional check | Requirements |
+|---|---|---|
+| Browser policy | `python3 tests/browser.py` | Chromium, optionally located via `CHROMIUM` |
+| GTK4 embedding | `python3 tests/gtk4.py` | Desktop GTK4 and a [graphical display](../guides/gtk.md) |
+| Worker pool | `python3 tests/run.py --workers` | Linux util-linux or Windows SqWin |
+| Linux process filter | `python3 tests/run.py --sandbox preloaded` | SqGuard and libseccomp. Also accepts `read-only` |
+| Managed CLI | `python3 tests/cli.py --managed` | Linux managed worker prerequisites |
+| Native checks | `./tests/native.sh --sanitize` | Linux compiler, sanitizer runtime and native dependencies |
+
+Use the [regression index](../../SECURITY-REGRESSIONS.md) to find a test for a specific invariant. Add a small deterministic case to the relevant unit suite, then exercise the public behavior through the appropriate client.
+
+## Protocol tests
+
+Build [SqMux](../deploy/tls.md#http2-and-http3) for the desired protocols first. Use a virtual environment for the pinned independent clients.
+
+~~~sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r tests/requirements.txt
+make check-deps
+python3 tests/run.py --http2
+~~~
+
+For a quiche build, replace `--http2` with `--http3` to cover both protocols. Supplying `QUICHE=/absolute/path/to/quiche` to `make check-deps` also checks the pinned dependency. See [hybrid key exchange](../deploy/tls.md#hybrid-key-exchange) for the separate TCP group check.
+
+Set `SQUEEZE_LONG=1` to increase the HTTP/1.1 sequence length from three to four operations and exercise 16 batches of multiplexed streams per connection.
+
+~~~sh
+SQUEEZE_LONG=1 python3 tests/run.py --http3
+~~~
+
+## Compare performance
+
+~~~sh
+python3 tools/benchmark.py --micro
+~~~
+
+The loopback benchmark checks response status and body on a reused HTTP/1.1 connection. It measures a small GET, schema-checked POST, literal and parameterized routes and a 1 MiB download. Microbenchmarks also time parsing, serialization and route lookup.
+
+To compare two source trees, point `--baseline` at a separate checkout of the version to compare. Keep the machine, interpreter and environment the same for both.
+
+~~~sh
+python3 tools/benchmark.py --baseline ../squeeze-baseline --micro --rounds 7 --count 500
+~~~
+
+The runner alternates versions and reports medians after warmup. It defaults to `SQGI_JIT=0` and raises some limits in the fixture. Results include Python client time. Measure TLS, concurrent clients, process pools and application workloads separately.

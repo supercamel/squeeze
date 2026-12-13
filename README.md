@@ -6,9 +6,26 @@ Squeeze is a standalone HTTP server library for SQGI Squirrel. The default serve
 
 **[Production is the default](PRODUCTION.md)** — Start a managed application with `S.Applications()`. Its `S.Server` requires a verified module, platform containment (Linux preloaded filter or Windows AppContainer and Job Object), explicit hosts, route access declarations and bounded input and output contracts. The supervisor partitions application budgets across workers. There is no automatic fallback if containment is unavailable.
 
+**Windows x64** — Start with the [Ooblerg quickstart](docs/start/windows.md). Install `sqgi` and prebuilt `squeeze` through [Ooblerg](https://ooblerg.xyz/). Use the same Ooblerg installation for the MinGW-w64 runtime, GCC/G++, binutils, Make, pkgconf and GI tools. The guide includes a first server you can run directly from PowerShell.
+
+Follow the [examples guide](examples/README.md) from a single route through a task API, a browser poll and managed worker pools. Each example includes a run command and a request to try.
+
+## Documentation
+
+The [Squeeze handbook](docs/index.md) includes a [first API tutorial](docs/start/tutorial.md), [GTK4 embedding guide](docs/guides/gtk.md), [route reference](docs/reference/routes.md) and [deployment guides](docs/deploy/workers.md). Preview the complete searchable site from the checkout with MkDocs.
+
+~~~sh
+python3 -m venv build/docs-env
+. build/docs-env/bin/activate
+python -m pip install -r tools/docs-requirements.txt
+python -m mkdocs serve
+~~~
+
+Open [the local handbook](http://127.0.0.1:8000/). See [Build the docs](docs/contributing/docs.md) for Windows setup, static builds, checks and Read the Docs configuration.
+
 ## Start with one file
 
-Save this as `site.nut`. The launcher supplies a strict loopback server and starts listening after the module registers its routes.
+From a source checkout, save this as `site.nut`. The launcher supplies a strict loopback server and starts listening after the module registers its routes.
 
 ```squirrel
 return function(app) {
@@ -16,7 +33,7 @@ return function(app) {
 }
 ```
 
-Run `./tools/squeeze run site.nut` and visit [localhost:8080](http://localhost:8080/). On Windows use `.\tools\squeeze.cmd run site.nut`. You can also run `sqgi src/cli.nut run site.nut` on either platform. The [quick example](examples/quick.nut) adds JSON routes. With the launchers on your PATH, the commands are simply `squeeze run`, `squeeze build` and `squeeze serve`.
+Run `./tools/squeeze run site.nut` and visit [localhost:8080](http://localhost:8080/). On Windows use `.\tools\squeeze.cmd run site.nut`. You can also run `sqgi src/cli.nut run site.nut` on either platform. The [quick example](examples/01-basics/quick.nut) adds JSON routes. With the launchers on your PATH, the commands are simply `squeeze run`, `squeeze build` and `squeeze serve`.
 
 | Command | Behavior |
 |---|---|
@@ -30,11 +47,11 @@ The default port is 8080. Use `--port 0` to allocate a free port. Managed servin
 
 ## Managed example
 
-On Linux, install the [worker prerequisites](#worker-supervision) and libseccomp development headers, then run the [two-worker example](examples/production.nut) as an unprivileged user.
+On Linux, install the [worker prerequisites](#worker-supervision) and libseccomp development headers, then run the [two-worker example](examples/04-workers/production.nut) as an unprivileged user.
 
 ```sh
 make guard
-./tools/run-sqgi examples/production.nut
+./tools/run-sqgi examples/04-workers/production.nut
 ```
 
 Check `http://127.0.0.1:8082/health`. See [the profile guide](PRODUCTION.md) for a JSON request and deployment details.
@@ -53,6 +70,10 @@ Linux x86-64 and ARM64 packages include SqGuard and SqMux for HTTP/2. Install GL
 
 The [package installer](tools/install-ooblerg.sh) takes the target triple and prefix, with a required staging directory in `DESTDIR`. For a native Linux build, run `DESTDIR="$PWD/build/package" tools/install-ooblerg.sh "$(gcc -dumpmachine)" /usr` after installing the HTTP/2 and guard build dependencies.
 
+### Embed HTTP in a GTK4 desktop app
+
+Run `sqgi examples/03-apps/gtk4.nut` with GTK 4 and its typelib installed. The [desktop counter](examples/README.md#gtk4-desktop-counter) shares state between GTK buttons and a loopback JSON API. Call `server.listen(0)` during activation, let GTK drive the GLib main loop and call `server.stop()` on shutdown.
+
 ### Android
 
 Add `"packages": ["extras-squeeze"]` and `"sdk": "noble-android-r11"` under `platforms.android`. The [Android example](examples/android/README.md) builds a GTK 4 app from the Ooblerg catalog for ARM64 and x86-64. Use `tools/android.sh build` with a configured Android SDK and JDK 21. The example shares the GTK main loop and exposes only read-only loopback routes. Any app on the device may be able to connect.
@@ -61,12 +82,12 @@ The package supplies the Squirrel modules for the standalone server. It excludes
 
 ### Portable server
 
-The [standalone example](examples/server.nut) explicitly selects `S.StandaloneServer()` for Windows, Linux and direct HTTP/3. It keeps strict HTTP rules and runs without managed worker containment.
+The [standalone example](examples/02-http/server.nut) explicitly selects `S.StandaloneServer()` for Windows, Linux and direct HTTP/3. It keeps strict HTTP rules and runs without managed worker containment.
 
 From this directory, with SQGI and GIO installed, run
 
 ```sh
-sqgi examples/server.nut 8080
+sqgi examples/02-http/server.nut 8080
 ```
 
 In another terminal
@@ -77,12 +98,12 @@ curl -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' \
      --data '{"name":"SQGI"}' http://127.0.0.1:8080/label
 ```
 
-The [development example](examples/development.nut) uses `S.DevelopmentServer()` for raw bodies and streaming. Run `sqgi examples/development.nut 8081` to try `/echo` and `/events` on loopback.
+The [development example](examples/02-http/development.nut) uses `S.DevelopmentServer()` for raw bodies and streaming. Run `sqgi examples/02-http/development.nut 8081` to try `/echo` and `/events` on loopback.
 
 For HTTPS, use GIO 2.70 or newer, install a GIO TLS backend such as glib-networking and supply a certificate chain and matching private key in PEM format.
 
 ```sh
-./tools/run-sqgi examples/server.nut 8443 cert.pem key.pem
+./tools/run-sqgi examples/02-http/server.nut 8443 cert.pem key.pem
 ```
 
 ### Transport policy
@@ -95,11 +116,13 @@ GIO chooses the TCP backend. Its build, system policy and the client determine t
 
 ### Windows and Linux
 
+On Windows follow the [Ooblerg package guide](docs/start/windows.md) first. The prebuilt package includes both native bindings. The build commands below are for contributors rebuilding them.
+
 HTTP/1, HTTPS and WebSockets use SQGI, GLib and GIO directly on both platforms. The single-process server does not load the worker binding. On Windows put the SQGI runtime, GIO typelibs and desired TLS backend on their usual search paths. In PowerShell, launch the example directly.
 
 ```powershell
-sqgi examples/server.nut 8080
-sqgi examples/server.nut 8443 cert.pem key.pem
+sqgi examples/02-http/server.nut 8080
+sqgi examples/02-http/server.nut 8443 cert.pem key.pem
 ```
 
 For a worker pool, build the Windows binding in a **MinGW64 shell** with GNU Make, a C++17 compiler, GLib development files including `gio-windows-2.0`, pkg-config and GObject Introspection tools. For HTTP/2 also install nghttp2 development files. Use the same architecture and GLib installation as SQGI.
@@ -115,8 +138,8 @@ The targets are independent. `SqWin` handles shared listener transfer and worker
 $modules = (Resolve-Path ./build/windows).Path
 $env:PATH = "$modules;$env:PATH"
 $env:GI_TYPELIB_PATH = "$modules;$env:GI_TYPELIB_PATH"
-sqgi examples/workers.nut 8080
-sqgi examples/server.nut 8443 cert.pem key.pem h2
+sqgi examples/04-workers/workers.nut 8080
+sqgi examples/02-http/server.nut 8443 cert.pem key.pem h2
 ```
 
 For HTTP/3 use the pinned [quiche source and lockfile](tools/quiche.env) and build its Windows C API with Cargo, the Windows GNU target, CMake, Perl, libclang and the upstream TLS build dependencies. In the MinGW64 shell, set `WIN_QUICHE` to the source directory containing `include/quiche.h`.
@@ -144,7 +167,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r tests/hybrid-requirements.txt
 make hybrid
 make check-hybrid
-./tools/run-sqgi examples/server.nut 8443 cert.pem key.pem
+./tools/run-sqgi examples/02-http/server.nut 8443 cert.pem key.pem
 ```
 
 The [build helper](tools/build-hybrid-tls.sh) checks source SHA-256 pins, links OpenSSL 3.5.10 into the glib-networking 2.80.1 module, and tests the new module over loopback before installing it in `build/gio`. A compatible client must negotiate X25519MLKEM768. The helper checks HTTP/1.1 and also HTTP/2 when the bridge is present. HTTP/3 retains quiche's independent TLS stack.
@@ -216,7 +239,7 @@ WebSockets accept both `app.websocket(path, options, handler)` and the original 
 - Use `app.route(method, path, policy, handler)` for other methods. Routes match in registration order. Parameters capture one nonempty segment. An explicit HEAD handler takes precedence over the GET fallback.
 - The server selects the route before hooks run. Hooks can still short-circuit dispatch, including a WebSocket upgrade. Changing the request path or method in a hook cannot switch handlers. The server retains the original HTTP version, [HEAD semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.2) and WebSocket negotiation across application callbacks. Return `false` to end dispatch and send the current response. Handlers may be asynchronous. Use `req.cancelled` to stop application work after a handler deadline.
 - Requests expose `requestId`, `method`, `version`, `secure`, `headers`, `target`, `path`, `query`, `params`, `body` and `json()`. Header names are lowercase. Paths, captured values and query strings retain percent encoding. JSON decoding can throw. Validate input against the application's schema.
-- The strict profile supports plain text, schema-projected JSON, empty HTTP responses and [declared binary downloads](PRODUCTION.md#bounded-downloads). With `S.DevelopmentServer()`, responses offer `status(n)`, `header(name,value)`, `text(s)`, `bytes(s,mime)`, `json(value)` and `stream(producer,mime)`. Choose one body. Await each call to the producer's writer. See [the development example](examples/development.nut) for server-sent events. The serializer owns all framing headers. For known lengths, use `res.stream(producer,mime,length)`. HTTP/1 sends Content-Length, checks every write against the declared byte count and closes the connection if the producer finishes short. HEAD sends the declared length without running the producer. HTTP/2 and HTTP/3 accept both known-length and open-ended streams. Each write is limited by `responseBytes`. Generic producers on those transports can submit at most `chunks` nonempty writes. Declared downloads use their byte limit instead. For a single range, `S.byteRange(value,size)` returns inclusive offsets, returns null for an unsupported range or throws HTTP 416 for invalid offsets.
+- The strict profile supports plain text, schema-projected JSON, empty HTTP responses and [declared binary downloads](PRODUCTION.md#bounded-downloads). With `S.DevelopmentServer()`, responses offer `status(n)`, `header(name,value)`, `text(s)`, `bytes(s,mime)`, `json(value)` and `stream(producer,mime)`. Choose one body. Await each call to the producer's writer. See [the development example](examples/02-http/development.nut) for server-sent events. The serializer owns all framing headers. For known lengths, use `res.stream(producer,mime,length)`. HTTP/1 sends Content-Length, checks every write against the declared byte count and closes the connection if the producer finishes short. HEAD sends the declared length without running the producer. HTTP/2 and HTTP/3 accept both known-length and open-ended streams. Each write is limited by `responseBytes`. Generic producers on those transports can submit at most `chunks` nonempty writes. Declared downloads use their byte limit instead. For a single range, `S.byteRange(value,size)` returns inclusive offsets, returns null for an unsupported range or throws HTTP 416 for invalid offsets.
 - In development mode, `S.asset(bytes,mime,compress)` prepares a fixed representation at registration. It handles ETags, If-None-Match, If-Range, a single byte range and optional gzip. For a small local asset, load a trusted fixed filename at startup with `GLib.file_get_contents`. Never construct a filesystem path from a request.
 - WebSocket routes match an exact path. By default, the handshake requires an Origin matching the connection scheme and authority. In development mode, a route’s `origins` list replaces same-origin matching. For a native client, `requireOrigin=false` allows the header to be absent while still checking any supplied value. Set `protocols=["chat"]` to require a negotiated subprotocol. Authenticate in a hook. [Origin validation](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) does not authenticate clients.
 - `app.listen(port,ip)` and `app.listen_https(port,options,ip)` return the bound port. The default IP is `127.0.0.1`. Port zero selects an ephemeral port. A server can have multiple listeners. In an existing GLib application use its main loop instead of calling `app.run()`. `app.stop()` closes listeners, stops QUIC and closes HTTP/1 sockets still waiting for a complete request head. Admitted TCP work gets a grace period.
@@ -264,7 +287,7 @@ Exceeding a bound returns 413. `S.parseJson(data, options)` exposes the same [pa
 
 ## Security events
 
-Each server generates its own `req.requestId` and records rejection and error events in a bounded in-memory queue. Call `app.security_events()` to drain an array of JSON strings. The only fields are `requestId`, `protocol`, `status` and `timeUs` (Unix time in microseconds). The fixed schema excludes peer addresses, headers, URLs, bodies, cookies and exception text. The JSON encoder handles escaping. See [the loopback example](examples/server.nut) for periodic draining.
+Each server generates its own `req.requestId` and records rejection and error events in a bounded in-memory queue. Call `app.security_events()` to drain an array of JSON strings. The only fields are `requestId`, `protocol`, `status` and `timeUs` (Unix time in microseconds). The fixed schema excludes peer addresses, headers, URLs, bodies, cookies and exception text. The JSON encoder handles escaping. See [the loopback example](examples/02-http/server.nut) for periodic draining.
 
 `app.security_stats()` returns `queued`, `dropped` and counters in `byStatus`, including events suppressed by rate or queue limits. The defaults are `eventQueue=256` and `eventsPerSecond=20` with an initial burst of 20. Status indicates the local decision. Stream timeouts use 408 even when the transport sends a reset. WebSocket policy closures use their close code. This is a rejection log with selected transport events. It does not capture every connection or replace an application audit trail. The separate `onError` callback receives raw errors and needs its own [logging safeguards](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
 
@@ -461,14 +484,14 @@ The optional GI namespace is `SqMux-1.0`. Rebuild both the module and typelib wh
 
 ```sh
 make
-./tools/run-sqgi examples/server.nut 8443 cert.pem key.pem h2
+./tools/run-sqgi examples/02-http/server.nut 8443 cert.pem key.pem h2
 ```
 
 HTTP/3 also needs the quiche C API. The build helper downloads the pinned quiche 0.30.1 source crate, verifies its SHA-256 digest and uses its Cargo.lock. It needs a modern Rust toolchain (tested with 1.100.1), Cargo, libclang with headers, CMake, Perl, curl and sha256sum. Rust is used to build the upstream dependency. Squeeze's own native code is C++.
 
 ```sh
 ./tools/build-quiche.sh
-./tools/run-sqgi examples/server.nut 8443 cert.pem key.pem h3
+./tools/run-sqgi examples/02-http/server.nut 8443 cert.pem key.pem h3
 ```
 
 With an existing quiche source tree built using `cargo build --release --locked --features ffi`, run `make QUICHE=/absolute/path/to/quiche`. The build copies the shared library next to the GI module. The launcher adds that build directory to the loader and typelib search paths. Use a trusted build directory.
@@ -486,7 +509,7 @@ TCP and UDP use the same port. HTTPS responses advertise HTTP/3 via Alt-Svc afte
 
 ## Worker supervision
 
-Run `sqgi examples/workers.nut 8080` with SQGI on PATH. Linux also needs util-linux `prlimit` and `setpriv` and a non-root account. Windows needs the [SqWin binding](#windows-and-linux) for the pool. [The example](examples/workers.nut) uses two independent SQGI processes sharing one loopback TCP socket held by [a Squirrel supervisor](src/workers.nut). The parent binds a concrete IP and passes a duplicate listener to each child. Each worker registers its own routes and calls `S.worker(app)`. For TLS, pass the usual HTTPS options as a second argument. HTTP/2 is supported. Keep HTTP/3 on a standalone UDP listener.
+Run `sqgi examples/04-workers/workers.nut 8080` with SQGI on PATH. Linux also needs util-linux `prlimit` and `setpriv` and a non-root account. Windows needs the [SqWin binding](#windows-and-linux) for the pool. [The example](examples/04-workers/workers.nut) uses two independent SQGI processes sharing one loopback TCP socket held by [a Squirrel supervisor](src/workers.nut). The parent binds a concrete IP and passes a duplicate listener to each child. Each worker registers its own routes and calls `S.worker(app)`. For TLS, pass the usual HTTPS options as a second argument. HTTP/2 is supported. Keep HTTP/3 on a standalone UDP listener.
 
 | Supervisor option | Default | Meaning |
 |---|---:|---|
@@ -530,36 +553,36 @@ Workers reserve stdin and stdout for startup, shutdown and heartbeats. Call `poo
 
 The [worker resource guide](PRODUCTION.md#worker-resources-and-recovery) covers application-wide `budget` caps, startup secrets, preconnected local services, integrity checks and the `quarantined` count in `apps.status(name)`.
 
-Use `S.Applications()` for one or more managed services. Each application requires a script pin by default. Each service gets its own listener, SQGI processes, routes, settings, TLS configuration and file handles. A worker never handles requests for a sibling service. The [two-app example](examples/applications.nut) runs a bulletin on port 8080 and a status endpoint on 8081.
+Use `S.Applications()` for one or more managed services. Each application requires a script pin by default. Each service gets its own listener, SQGI processes, routes, settings, TLS configuration and file handles. A worker never handles requests for a sibling service. The [two-app example](examples/04-workers/applications.nut) runs a bulletin on port 8080 and a status endpoint on 8081.
 
 On Linux, install the worker prerequisites above and the libseccomp development package. Run as an unprivileged user.
 
 ```sh
 make guard
-./tools/run-sqgi examples/applications.nut
+./tools/run-sqgi examples/04-workers/applications.nut
 ```
 
-On Windows, set up [SqWin](#windows-and-linux) and launch the supervisor [inside an AppContainer](PRODUCTION.md#windows-production). For a desktop test without that deployment boundary, select portable mode with `sqgi examples/applications.nut 8080 8081 portable`. Replace the two ports with `0 0` to use available ports on either OS.
+On Windows, set up [SqWin](#windows-and-linux) and launch the supervisor [inside an AppContainer](PRODUCTION.md#windows-production). For a desktop test without that deployment boundary, select portable mode with `sqgi examples/04-workers/applications.nut 8080 8081 portable`. Replace the two ports with `0 0` to use available ports on either OS.
 
 ```squirrel
 local S=import("squeeze.nut")
 local apps=S.Applications()
 local port=apps.add("news",{
-    script="examples/apps/news.nut",
+    script="examples/04-workers/apps/news.nut",
     sha256="04c572e374bbf6da630583f39cd2f912fed29dd46d90338f680beec619c280be",
     port=8080,
-    files={bulletin={path="examples/apps/bulletin.txt",maxBytes=4096}},
+    files={bulletin={path="examples/04-workers/apps/bulletin.txt",maxBytes=4096}},
     pool={workers=1}
 })
 apps.add("status",{
-    script="examples/apps/status.nut",
+    script="examples/04-workers/apps/status.nut",
     sha256="dd770f6ac86a751c619523a78dc35d7687c2dbfd6c8fdbdf89cd40e826362c1c",port=8081,
     settings={label="Operations"},pool={workers=1}
 })
 apps.run()
 ```
 
-Each module returns a synchronous function like [news.nut](examples/apps/news.nut). It registers routes and returns nothing or the supplied server. Route handlers may be asynchronous. The supervisor manages listening and shutdown.
+Each module returns a synchronous function like [news.nut](examples/04-workers/apps/news.nut). It registers routes and returns nothing or the supplied server. Route handlers may be asynchronous. The supervisor manages listening and shutdown.
 
 ```squirrel
 return function(app,settings,files) {
@@ -581,7 +604,7 @@ A handler can still disclose anything its own worker holds. Enforce authorizatio
 
 ### File access and process containment
 
-If a worker only needs a known set of local files, open them during setup and use the Linux `preloaded` policy. The worker can read the files when a request arrives without opening other paths. The [worker example](examples/workers.nut) and [systemd example](examples/squeeze.service) use this pattern for `/message`.
+If a worker only needs a known set of local files, open them during setup and use the Linux `preloaded` policy. The worker can read the files when a request arrives without opening other paths. The [worker example](examples/04-workers/workers.nut) and [systemd example](examples/04-workers/squeeze.service) use this pattern for `/message`.
 
 ```nut
 local app=S.StandaloneServer().allow_loopback()
@@ -606,7 +629,7 @@ Build the optional [libseccomp binding](native/guard.cpp) on Linux arm64 or x86-
 
 ```sh
 make guard
-./tools/run-sqgi examples/workers.nut 8080 preloaded
+./tools/run-sqgi examples/04-workers/workers.nut 8080 preloaded
 ```
 
 | Policy | File access after initialization | New processes and network sockets |
@@ -619,7 +642,7 @@ Both Linux policies permit GLib threads and use of existing handles, including a
 
 The worker installs the [seccomp filter](https://man7.org/linux/man-pages/man2/seccomp.2.html) across its threads after loading the app, listener and TLS configuration and before sending its first heartbeat. A requested but unavailable filter prevents that worker from serving. Workers start in interpreter mode. For a single-process server, start with `SQGI_JIT=0`, construct all listeners first and call `S.lockdown("read-only")` immediately before `app.run()`. This applies irreversibly to the entire process. Do not call it in a supervisor. Stop startup on any error. SQGI still uses libffi callback trampolines, so the allowlist permits private anonymous executable memory for those callbacks. This is process containment, with no guarantee against code execution inside the VM.
 
-The optional [systemd example](examples/squeeze.service) assumes an administrator-owned install under `/opt/squeeze` and a system-wide SQGI. It adds a dynamic unprivileged account, home directory isolation, a read-only system filesystem and a private temporary directory. Adapt paths to the host before using it. The unit serves the loopback example and is not installed automatically.
+The optional [systemd example](examples/04-workers/squeeze.service) assumes an administrator-owned install under `/opt/squeeze` and a system-wide SQGI. It adds a dynamic unprivileged account, home directory isolation, a read-only system filesystem and a private temporary directory. Adapt paths to the host before using it. The unit serves the loopback example and is not installed automatically.
 
 ## Test
 

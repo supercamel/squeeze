@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block extrahead %}
+<link rel="icon" href="{{ 'assets/fruit.svg'|url }}" type="image/svg+xml">
+{% endblock %}
+{% block site_name %}
+<a class="brand" href="{{ nav.homepage.url|url }}">
+  <img src="{{ 'assets/fruit.svg'|url }}" width="36" height="36" alt="">
+  Squeeze
+</a>
+{% endblock %}

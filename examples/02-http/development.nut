@@ -1,6 +1,6 @@
 // Raw body and streaming demonstration on loopback.
 local GLib=import("GLib")
-local S=import(GLib.path_get_dirname(__FILE__)+"/../squeeze.nut")
+local S=import(GLib.path_get_dirname(__FILE__)+"/../../squeeze.nut")
 local app=S.DevelopmentServer().allow_loopback()
 app.rate_limit("POST","/echo",{rate=5,burst=10})
 app.post("/echo",{public=true},function(req,res) {res.bytes(req.body)})
