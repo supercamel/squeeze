@@ -1,10 +1,10 @@
 # Production profile and access policies
 
-Use this profile for services that can run with preopened resources, including JSON APIs and binary downloads. The complete profile requires Linux, an unprivileged account, SqGuard and a managed TCP worker pool. Windows supports the portable route, JSON, WebSocket, integrity, secret, budget and quarantine controls. It rejects the production profile and restricted upstream configuration because the Linux syscall filter is unavailable.
+Use this profile for services that can run with preopened resources, including JSON APIs and binary downloads. Use a managed TCP worker pool. Linux requires an unprivileged account and SqGuard. Windows requires SqWin and an [AppContainer deployment](#windows-production). Restricted upstream connections are Linux-only.
 
 ## Run the example
 
-From the project root with the [worker prerequisites](README.md#separate-applications) installed, run
+On Linux, from the project root with the [worker prerequisites](README.md#separate-applications) installed, run
 
 ```sh
 make guard
@@ -24,7 +24,7 @@ The range request returns `The`. The sum request returns `{"sum":42}`. An extra 
 
 ## What startup enforces
 
-Production is the default for `S.Applications().add(name,spec)` and `S.Server()`. Omit the production flag. The supervisor requires a trusted `sha256` and partitions aggregate budgets. The worker verifies the script, loads trusted resources, installs the preloaded filter, registers routes and checks configuration before accepting requests or reporting readiness. Direct calls to `S.Server().listen(...)` cannot supply this process boundary and fail before binding.
+Production is the default for `S.Applications().add(name,spec)` and `S.Server()`. Omit the production flag. The supervisor requires a trusted `sha256` and partitions aggregate budgets. The worker verifies the script, loads trusted resources, checks platform containment, registers routes and checks configuration before accepting requests or reporting readiness. Direct calls to `S.Server().listen(...)` cannot supply this process boundary and fail before binding.
 
 - Use `app.allow_hosts([...])` with explicit authorities, including ports where appropriate. For a loopback-only listener, `app.allow_loopback()` accepts the bound address and localhost at its actual port, including an ephemeral port. Off loopback, configure HTTPS. Use the default browser policy. Strict cookies require Secure, HttpOnly and SameSite Lax or Strict.
 - Declare each HTTP and WebSocket route as public or authenticated. Supply a provider when any route requires authentication. WebSockets require same-origin checks.
@@ -53,18 +53,26 @@ Use trusted, immutable regular files. Keep the containing directories under publ
 - For generated data, use `res.bytes(data)` for small responses or `res.stream(producer,"application/octet-stream",length)` for a known length. Await each `write(chunk)`. Stop on cancellation or any write error. Stream producers must supply exactly the declared number of bytes. Once output starts, a failed transfer closes HTTP/1 or resets the affected HTTP/2 or HTTP/3 stream.
 - `responseBytes` limits each individual write and any fully buffered body. The preopened handler writes at most 32 KiB per chunk and respects smaller configured buffer limits. Producer slots, output budgets, rate limits and the write deadline still apply. Size `writeMs` for the whole transfer.
 
-Rebuild the SqMux library and typelib together for incremental HTTP/2 and HTTP/3 downloads. The managed profile supports HTTP/1 and HTTP/2. Direct HTTP/3 requires a standalone listener. Generic streams without a download contract retain the development profile's buffering rules.
+Rebuild the SqMux library and typelib together for incremental HTTP/2 and HTTP/3 downloads. The managed profile supports HTTP/1 and HTTP/2. Direct HTTP/3 requires a standalone listener. In development mode, generic streams also use incremental output. They may omit the length. HTTP/2 and HTTP/3 limit generic producers to `chunks` nonempty writes.
+
+## Windows production
+
+Run the supervisor inside a deployment-owned [AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation). Grant read and execute access only to the trusted runtime, libraries and code. Grant read access to the files and credentials the application needs. Choose network capabilities for its intended listener. Use separate container identities for applications with different trust requirements.
+
+Squeeze checks [TokenIsAppContainer](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-token_information_class) before binding and independently in each worker before loading application files. The worker also enters a [Job Object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) with memory, CPU time and process limits. A normal desktop launch is refused. There is no automatic switch to portable mode.
+
+The check verifies membership. It cannot tell whether the deployment granted more filesystem access or network capabilities than intended. The Linux filter separately prohibits new file opens after startup. Windows retains the access granted to its container. The [Windows CI fixture](tests/windows-container.cpp) provisions a temporary profile for a readiness test, with read and execute access to a private copy of the runtime and example. Production deployments must supply their own profile.
 
 ## Explicit alternatives
 
 | Entry point | HTTP policy | Worker controls |
 |---|---|---|
-| `S.Applications()` with default application settings | Strict | Required pin, Linux preloaded filter and aggregate budget defaults |
+| `S.Applications()` with default application settings | Strict | Required pin, platform containment and aggregate budget defaults |
 | `S.Applications()` with `production=false` on that application | Strict | Portable managed workers. Pins and aggregate budgets are optional. Linux still requires the preloaded filter |
 | `S.StandaloneServer()` | Strict | Direct listeners or a manually configured `S.Supervisor`. No automatic pin or sandbox |
 | `S.DevelopmentServer()` | Flexible | Intended for local development and protocol tests, including raw bodies, assets and streaming |
 
-Select portable mode explicitly on Windows. Managed pools support TCP, including HTTPS, HTTP/2 and HTTP/1 WebSocket upgrades. Use a standalone server for direct HTTP/3. Calling `app.production()` on an alternative server restores the managed requirement. It cannot create a supervisor or install a filter by itself.
+Managed pools support TCP, including HTTPS, HTTP/2 and HTTP/1 WebSocket upgrades. Use a standalone server for direct HTTP/3. Calling `app.production()` on an alternative server restores the managed requirement. It cannot create a supervisor or install a filter by itself.
 
 ## Authorization
 

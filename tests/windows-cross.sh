@@ -27,6 +27,8 @@ make WIN_CXX="x86_64-w64-mingw32-g++ -isystem $prefix/include" \
     build/windows/libsqwin.dll build/windows/libsqmux.dll
 g-ir-compiler --shared-library=libsqmux.dll build/windows/SqMux-1.0.gir \
     -o build/windows/SqMux-1.0.typelib
+x86_64-w64-mingw32-g++ -std=c++17 -O2 -Wall -Wextra -Werror -static \
+    tests/windows-container.cpp -o build/windows/container-test.exe -luserenv -ladvapi32
 mkdir -p build/windows/runtime
 cp build/windows-engine/sqgi.exe "$prefix"/bin/*.dll "$prefix"/bin/gspawn-win64-helper*.exe build/windows/runtime/
 cp -r "$prefix/lib/girepository-1.0" "$prefix/lib/gio/modules" build/windows/runtime/

@@ -32,6 +32,7 @@ jobs:
           path: |
             build/windows/runtime
             build/windows/*.dll
+            build/windows/container-test.exe
             build/windows/*.typelib
   native:
     needs: cross-build
@@ -63,4 +64,18 @@ jobs:
       - name: Verify production refusal outside AppContainer
         run: sqgi tests/windows-containment.nut
       - name: Test native workers and HTTP protocols
-        run: python tests/run.py --workers --http2
+        run: |
+          python tests/run.py --workers --http2 2>&1 | Tee-Object -FilePath build/native.log
+          if ($LASTEXITCODE) {
+            $failed = Get-Content build/native.log | Select-String '^(Testing |FAIL: |ERROR: |AN ERROR HAS OCCURRED)' | Select-Object -Last 3
+            foreach ($line in $failed) { Write-Output "::error::$line" }
+            exit 1
+          }
+      - name: Verify managed startup inside AppContainer
+        if: always()
+        run: |
+          ./build/windows/container-test.exe 2>&1 | Tee-Object -FilePath build/container.log
+          if ($LASTEXITCODE) {
+            Get-Content build/container.log | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }
