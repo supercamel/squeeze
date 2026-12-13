@@ -1,4 +1,5 @@
 BUILD := build
+GI_SCANNER ?= g-ir-scanner
 PKGS := gio-2.0 libnghttp2
 SOURCES := native/session.cpp native/http2.cpp
 CXXFLAGS ?= -O2 -g
@@ -23,7 +24,7 @@ ifdef QUICHE
 	cp $(QUICHE)/target/release/libquiche.so $(BUILD)/libquiche.so.0
 endif
 $(BUILD)/SqMux-1.0.gir: $(BUILD)/libsqmux.so
-	LD_LIBRARY_PATH="$(CURDIR)/$(BUILD)$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}" g-ir-scanner --warn-all --namespace=SqMux --nsversion=1.0 --identifier-prefix=SqMux --symbol-prefix=sq_mux \
+	LD_LIBRARY_PATH="$(CURDIR)/$(BUILD)$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}" $(GI_SCANNER) --warn-all --namespace=SqMux --nsversion=1.0 --identifier-prefix=SqMux --symbol-prefix=sq_mux \
 	    --include=Gio-2.0 --pkg=gio-2.0 -L$(BUILD) --library=sqmux --output=$@ native/sq-mux.h
 $(BUILD)/SqMux-1.0.typelib: $(BUILD)/SqMux-1.0.gir
 	g-ir-compiler $< -o $@
@@ -57,7 +58,7 @@ $(WIN_BUILD)/libsqwin.dll: native/windows.cpp native/sq-win.h Makefile
 	$(WIN_CXX) -std=c++17 -O2 -Wall -Wextra -Werror -shared -static-libgcc -static-libstdc++ -o $@ $< $$($(WIN_PKG_CONFIG) --cflags --libs gio-windows-2.0) -lws2_32
 $(WIN_BUILD)/SqWin-1.0.gir: native/sq-win.h Makefile
 	mkdir -p $(WIN_BUILD)
-	g-ir-scanner --header-only --warn-all --warn-error --namespace=SqWin --nsversion=1.0 --identifier-prefix=SqWin --symbol-prefix=sq_win --include=Gio-2.0 --pkg=gio-2.0 --output=$@ $<
+	$(GI_SCANNER) --header-only --warn-all --warn-error --namespace=SqWin --nsversion=1.0 --identifier-prefix=SqWin --symbol-prefix=sq_win --include=Gio-2.0 --pkg=gio-2.0 --output=$@ $<
 $(WIN_BUILD)/SqWin-1.0.typelib: $(WIN_BUILD)/SqWin-1.0.gir
 	g-ir-compiler --shared-library=libsqwin.dll $< -o $@
 
@@ -80,7 +81,7 @@ ifdef WIN_QUICHE
 endif
 ifeq ($(OS),Windows_NT)
 $(WIN_BUILD)/SqMux-1.0.gir: $(WIN_BUILD)/libsqmux.dll
-	PATH="$(CURDIR)/$(WIN_BUILD):$$PATH" g-ir-scanner --warn-all --namespace=SqMux --nsversion=1.0 --identifier-prefix=SqMux --symbol-prefix=sq_mux --include=Gio-2.0 --pkg=gio-2.0 -L$(WIN_BUILD) --library=sqmux --output=$@ native/sq-mux.h
+	PATH="$(CURDIR)/$(WIN_BUILD):$$PATH" $(GI_SCANNER) --warn-all --namespace=SqMux --nsversion=1.0 --identifier-prefix=SqMux --symbol-prefix=sq_mux --include=Gio-2.0 --pkg=gio-2.0 -L$(WIN_BUILD) --library=sqmux --output=$@ native/sq-mux.h
 else
 $(WIN_BUILD)/SqMux-1.0.gir: native/sq-mux.h native/session.cpp Makefile
 	$(MAKE) BUILD=$(WIN_BUILD)/host QUICHE= $(WIN_BUILD)/host/SqMux-1.0.gir
@@ -97,7 +98,7 @@ $(BUILD)/libsqguard.so: native/guard.cpp native/sq-guard.h Makefile
 	$(CXX) $(CPPFLAGS) -std=c++17 -shared -fPIC -Wall -Wextra -Werror $(HARDEN) $(CXXFLAGS) -o $@ $< $$(pkg-config --cflags --libs glib-2.0) -lseccomp
 $(BUILD)/SqGuard-1.0.gir: native/sq-guard.h Makefile
 	mkdir -p $(BUILD)
-	g-ir-scanner --header-only --warn-all --warn-error --namespace=SqGuard --nsversion=1.0 --identifier-prefix=SqGuard --symbol-prefix=sq_guard --include=GLib-2.0 --pkg=glib-2.0 --output=$@ $<
+	$(GI_SCANNER) --header-only --warn-all --warn-error --namespace=SqGuard --nsversion=1.0 --identifier-prefix=SqGuard --symbol-prefix=sq_guard --include=GLib-2.0 --pkg=glib-2.0 --output=$@ $<
 $(BUILD)/SqGuard-1.0.typelib: $(BUILD)/SqGuard-1.0.gir
 	g-ir-compiler --shared-library=libsqguard.so $< -o $@
 .PHONY: check-guard

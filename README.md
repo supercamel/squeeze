@@ -17,6 +17,20 @@ make guard
 
 Check `http://127.0.0.1:8082/health`. See [the profile guide](PRODUCTION.md) for a JSON request and deployment details.
 
+### Ooblerg package
+
+The package name is `squeeze`. Its module is installed at `share/sqgi/squeeze/squeeze.nut` relative to the target prefix. Install SQGI and the GIO TLS backend on the target. Keep the adjacent `src/` directory with the module. For an extracted Linux package, set `prefix` to its absolute `usr` directory and run
+
+```sh
+export GI_TYPELIB_PATH="$prefix/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+sqgi -e 'local S=import("'"$prefix"'/share/sqgi/squeeze/squeeze.nut"); print(S.Server().strict+"\n")'
+```
+
+Linux x86-64 and ARM64 packages include SqGuard and SqMux for HTTP/2. Install GLib, libseccomp, nghttp2 and util-linux on the host. Windows x64 uses the `mingw64` prefix and includes SqWin and SqMux. Add the prefix's `bin` directory to PATH and `lib/girepository-1.0` to GI_TYPELIB_PATH. See [Windows and Linux](#windows-and-linux) for platform differences. The optional [hybrid TLS backend](#hybrid-key-exchange-on-linux) and [QUIC build](#direct-http2-and-http3) are separate.
+
+The [package installer](tools/install-ooblerg.sh) takes the target triple and prefix, with a required staging directory in `DESTDIR`. For a native Linux build, run `DESTDIR="$PWD/build/package" tools/install-ooblerg.sh "$(gcc -dumpmachine)" /usr` after installing the HTTP/2 and guard build dependencies.
+
 ### Portable server
 
 The [standalone example](examples/server.nut) explicitly selects `S.StandaloneServer()` for Windows, Linux and direct HTTP/3. It keeps strict HTTP rules and runs without managed worker containment.
