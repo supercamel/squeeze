@@ -1,0 +1,40 @@
+# Linux example for an administrator-owned, read-only copy at /opt/squeeze.
+# Build the optional guard first. Serves loopback only.
+[Unit]
+Description=Squeeze preopened file example
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/squeeze
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=GI_TYPELIB_PATH=/opt/squeeze/build
+Environment=LD_LIBRARY_PATH=/opt/squeeze/build
+ExecStart=/usr/local/bin/sqgi /opt/squeeze/examples/workers.nut 8080 preloaded
+KillMode=mixed
+TimeoutStopSec=20s
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

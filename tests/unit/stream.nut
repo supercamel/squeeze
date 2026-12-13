@@ -1,0 +1,111 @@
+local GLib=import("GLib")
+local T=import(GLib.path_get_dirname(__FILE__)+"/async.nut"), S=T.S
+local post="POST /echo HTTP/1.1\r\nHost: example.test\r\n"
+local tail="GET /next HTTP/1.1\r\nHost: example.test\r\n\r\n"
+local chunked=post+"Transfer-Encoding: chunked\r\n\r\n"
+local payload="x\x00"+"y\r\n\xff"
+local cases=[
+    [post+"Content-Length: 6\r\n\r\n"+payload,payload],
+    [post+"Content-Length: 0\r\n\r\n",""],
+    [chunked+"0\r\n\r\n",""],
+    [chunked+"2\r\n"+payload.slice(0,2)+"\r\n4\r\n"+payload.slice(2)+"\r\n0\r\n\r\n",payload],
+    [chunked+"A\r\n0123456789\r\n0\r\n\r\n","0123456789"]
+]
+local readPair=async function(pieces,expected,label) {
+    local stream=T.stream(pieces), first=await stream.readHead()
+    local data=await stream.readBody(first)
+    local second=await stream.readHead()
+    stream.disarm()
+    T.check(first.path=="/echo" && first.method=="POST" && data==expected &&
+            second.method=="GET" && second.path=="/next",label)
+}
+local failRead=async function(pieces,settings,expected,label) {
+    local stream=T.stream(pieces,settings), error=null
+    try {
+        local req=await stream.readHead()
+        await stream.readBody(req)
+    } catch(e) {error=typeof e=="table" && "httpError" in e?e.httpError:e}
+    stream.disarm()
+    T.equal(error,expected,label)
+}
+local suite=async function() {
+    T.section("every single cut and uniform read size across two requests")
+    foreach (i,pair in cases) {
+        local data=pair[0]+tail
+        for (local cut=1;cut<data.len();++cut)
+            await readPair([data.slice(0,cut),data.slice(cut)],pair[1],i+" cut "+cut)
+        for (local n=1;n<=data.len();++n)
+            await readPair(T.chop(data,n),pair[1],i+" width "+n)
+    }
+    T.section("EOF at every incomplete head, body, and chunk position")
+    foreach (i,pair in cases) {
+        for (local j=0;j<pair[0].len();++j)
+            await failRead([pair[0].slice(0,j)],{},"eof",i+" truncated at "+j)
+    }
+    T.section("field and body limits across read boundaries")
+    foreach (width in [1,2,7,16,256]) {
+        local parts=T.chop(tail,width)
+        local stream=T.stream(parts,{headerBytes=tail.len()})
+        T.equal((await stream.readHead()).path,"/next","header at limit")
+        await failRead(parts,{headerBytes=tail.len()-1},431,"header over limit")
+        foreach (i in [0,3]) {
+            local pieces=T.chop(cases[i][0],width)
+            await failRead(pieces,{bodyBytes=5},413,"over limit "+i)
+            local conn=T.stream(pieces,{bodyBytes=6})
+            local req=await conn.readHead()
+            T.equal(await conn.readBody(req),payload,"body at limit "+i)
+            conn.disarm()
+        }
+        await failRead(T.chop(cases[3][0],width),{chunks=1},413,"count over limit")
+        foreach (bad in ["-1\r\n","2;ext=x\r\n","\r\n","0\r\nX: y\r\n\r\n","1\r\nx\rX","1\n"])
+            await failRead(T.chop(chunked+bad,width),{},400,"chunk width="+width)
+        local wire=post+"Expect: 100-continue\r\nContent-Length: 1\r\n\r\nz"
+        local conn=T.stream(T.chop(wire,width),{},width)
+        local req=await conn.readHead()
+        T.equal(await conn.readBody(req),"z","continue body")
+        T.equal(conn.raw.output(),"HTTP/1.1 100 Continue\r\n\r\n","interim response")
+        conn.disarm()
+    }
+    T.section("binary reads and short writes at internal block boundaries")
+    local data=T.repeat(payload,11000)
+    foreach (size in [0,1,2,3,7,8,9,31,127,128,129,255,256,257,16383,16384,16385,
+                      32767,32768,32769,65535,65536,65537]) {
+        local sample=data.slice(0,size)
+        foreach (width in [1,2,3,7,17,127,4096,16384]) {
+            if (size>4096 && width<127) continue
+            local conn=T.stream(T.chop(sample+"next",width),{},width)
+            local result=await conn.exact(size)
+            T.check(sample==result && (await conn.exact(4))=="next",size+" read "+width)
+            await conn.send(sample)
+            T.equal(conn.raw.output(),sample,size+" write "+width)
+        }
+    }
+    local stuck=T.stream([],{},0), error=null
+    try {await stuck.send("x")} catch (e) {error=e}
+    T.check(error=="write failed" && !stuck.writing,"zero progress resets writer")
+    T.section("HTTP/1.x streaming, HEAD and connection flags")
+    foreach (v in ["HTTP/1.0","HTTP/1.1"]) foreach (method in ["GET","HEAD"])
+        foreach (streaming in [false,true]) foreach (width in [1,3,127,32768]) {
+            local conn=T.stream([],{},width), req={method=method,version=v}
+            local called=false, res=S.Response()
+            if (streaming) res.stream(async function(write) {
+                called=true
+                await write(payload)
+                await write("")
+                await write("z")
+            })
+            else res.bytes(payload)
+            await conn.reply(req,res,v=="HTTP/1.1")
+            conn.disarm()
+            local output=conn.raw.output(), mark=output.find("\r\n\r\n")
+            local head=output.slice(0,mark), body=output.slice(mark+4)
+            local chunks=streaming && v=="HTTP/1.1"
+            local expected=chunks?"6\r\n"+payload+"\r\n1\r\nz\r\n0\r\n\r\n":streaming?payload+"z":payload
+            T.check(conn.committed && called==(streaming && method=="GET") &&
+                    (head.find("Content-Length: 6")!=null)==!streaming &&
+                    (head.find("Transfer-Encoding: chunked")!=null)==chunks &&
+                    (head.find("Connection: close")!=null)==(v=="HTTP/1.0") &&
+                    body==(method=="HEAD"?"":expected),v+" "+method+" width="+width)
+        }
+}
+T.run(suite)

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Set process-wide GIO options before SQGI or any worker initializes TLS.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export GI_TYPELIB_PATH="$root/build${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+export LD_LIBRARY_PATH="$root/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+mode=${SQUEEZE_TLS:-auto}
+if [[ $mode == auto ]]; then
+    if [[ -e "$root/build/gio" || -L "$root/build/gio" ]]; then
+        mode=hybrid
+    else
+        echo "Squeeze: using system TLS. Run make hybrid to build the hybrid backend." >&2
+        mode=system
+    fi
+fi
+case "$mode" in
+    hybrid)
+        module="$root/build/gio/libgioopenssl.so"
+        if [[ ! -f "$module" || ! -r "$module" || -L "$module" || -L "$root/build/gio" ]]; then
+            echo "Expected a local, regular GIO OpenSSL module. Check build/gio and run make hybrid." >&2
+            exit 1
+        fi
+        # Use only the project GIO module directory for this process.
+        # The host's GIO search path remains available in system mode.
+        unset GIO_EXTRA_MODULES G_TLS_OPENSSL_CURVE_LIST
+        export GIO_MODULE_DIR="$root/build/gio"
+        export GIO_USE_TLS=openssl
+        ;;
+    system) ;;
+    *) echo "SQUEEZE_TLS must be auto, hybrid or system" >&2; exit 1 ;;
+esac
+export SQUEEZE_TLS="$mode"
+exec "$@"

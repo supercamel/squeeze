@@ -1,0 +1,13 @@
+/build/
+__pycache__/
+.venv/
+*.pem
+*.key
+*.crt
+
+# Machine-specific service settings and local deployment notes
+/deploy/ooblerg/
+.env
+.env.*
+*.p12
+*.pfx

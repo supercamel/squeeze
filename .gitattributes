@@ -1,0 +1,6 @@
+# Keep release pins identical across platforms.
+*.nut text eol=lf
+*.sh text eol=lf
+tools/run-sqgi text eol=lf
+tools/with-tls text eol=lf
+examples/apps/bulletin.txt text eol=lf

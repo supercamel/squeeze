@@ -1,0 +1,13 @@
+{
+  "name": "SqueezeHybrid",
+  "entry": { "path": "examples/server.nut", "source_root": "." },
+  "desktop_terminal": true,
+  "scripts": ["squeeze.nut"],
+  "files": [
+    "src=usr/share/sqgi/app/src",
+    "build/licenses=usr/share/doc/SqueezeHybrid/licenses"
+  ],
+  "gio_modules": ["build/gio/libgioopenssl.so"],
+  "libraries": ["build/libsqmux.so", "build/libquiche.so.0"],
+  "typelibs": ["build/SqMux-1.0.typelib"]
+}
