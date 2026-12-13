@@ -1,0 +1,12 @@
+{
+  "squeeze": {
+    "version": "0.1.0",
+    "summary": "Squeeze HTTP/1.1 and WebSocket server for SQGI",
+    "description": "In-process Squirrel HTTP server using GIO. Includes standalone HTTP/1.1, WebSockets, route policies and limits. Scripts are compiled by sqgipkg during APK assembly.",
+    "source_origin": {
+      "url": "https://github.com/supercamel/squeeze.git",
+      "commit": "0e8b0912a838116894429e8c4d3fb375bba81fbf",
+      "version": "0.1.0"
+    }
+  }
+}

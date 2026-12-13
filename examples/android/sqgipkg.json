@@ -9,7 +9,8 @@
   "platforms": {
     "android": {
       "architectures": ["arm64-v8a", "x86_64"],
-      "sdk": "noble-android-r10",
+      "sdk": "noble-android-r11",
+      "packages": ["extras-squeeze"],
       "min_sdk": 31,
       "permissions": ["android.permission.INTERNET"],
       "version_code": 1,

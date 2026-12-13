@@ -33,9 +33,9 @@ The [package installer](tools/install-ooblerg.sh) takes the target triple and pr
 
 ### Android
 
-The [Android example](examples/android/README.md) runs a loopback HTTP server in a GTK 4 application. It uses SQGI's Android packaging for ARM64 and x86-64. The app shares the GTK main loop and exposes public, read-only responses. Any application on the device may be able to connect.
+Add `"packages": ["extras-squeeze"]` and `"sdk": "noble-android-r11"` under `platforms.android`. The [Android example](examples/android/README.md) builds a GTK 4 app from the Ooblerg catalog for ARM64 and x86-64. Use `tools/android.sh build` with a configured Android SDK and JDK 21. The example shares the GTK main loop and exposes only read-only loopback routes. Any app on the device may be able to connect.
 
-Run `tools/android.sh package` to assemble a self-contained source distribution in `build/android/`. With JDK 21 and the Android SDK configured, run `tools/android.sh build` to build APKs. Run `python3 tests/android.py` for host packaging and loopback checks. The Android example excludes desktop supervisors and native protocol modules. Device testing is still pending.
+The package supplies the Squirrel modules for the standalone server. It excludes the native desktop worker, HTTP/2 and QUIC backends. Run `python3 tests/android.py` to check both manifests and the compiled runtime layout on a build host.
 
 ### Portable server
 

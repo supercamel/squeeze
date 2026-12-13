@@ -1,6 +1,9 @@
 // The application owns the GLib main loop. Expose only a fixed, public
 // response because other apps on this device can connect to loopback.
-local S = import("squeeze/squeeze.nut")
+local GLib = import("GLib")
+local runtime = GLib.getenv("SQGI_ANDROID_RUNTIME")
+if (!runtime) throw "missing Android runtime"
+local S = import(runtime + "/share/sqgi/squeeze/squeeze.nut")
 return function() {
     local app = S.StandaloneServer({
         connections=8, handlers=4, bodyBytes=1024, responseBytes=4096,
