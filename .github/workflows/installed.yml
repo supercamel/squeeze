@@ -10,16 +10,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: supercamel/sqgi
           ref: 4b13527ca97d0e33dcf972c5eccdccd7af9d7fd1
           path: engine
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install only squeeze and its dependencies
@@ -41,4 +41,11 @@ jobs:
         run: |
           $python = (Get-Command python.exe).Source
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          & $python tests/installed.py 'Windows package/mingw64' --package
+          & $python -u tests/installed.py 'Windows package/mingw64' --package 2>&1 |
+            Tee-Object -FilePath installed.log
+          if ($LASTEXITCODE) {
+            $details = (Get-Content installed.log -Tail 32) -join "`n"
+            $details = $details.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::error title=Installed package test failed::$details"
+            exit 1
+          }
