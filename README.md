@@ -11,21 +11,24 @@ Squeeze is an HTTPS reverse proxy and HTTP server library for [SQGI Squirrel](ht
 - **Send live updates.** Use WebSockets or stream a response as data becomes available.
 - **Share state with a desktop app.** Squeeze uses GTK's existing event loop. In the [counter example](examples/README.md#gtk4-desktop-counter), a button click and an HTTP request can both update the same counter.
 
-## Put an app behind HTTPS on Ubuntu
+## Build your first app
 
-On Ubuntu 24.04 for x86-64 or ARM64, [review the installer](https://squeeze.ooblerg.xyz/install.sh) or [configure APT manually](docs/deploy/apt.md).
+On Ubuntu 24.04 (x86-64 or ARM64), [review the installer](https://squeeze.ooblerg.xyz/install.sh) or [set up APT manually](docs/deploy/apt.md). On other Linux desktops and Windows x64, [download the developer CLI](docs/start/portable.md). Both include SQGI.
 
 ```sh
+# Ubuntu 24.04
 curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
 ```
 
-With an HTTP app on port 8081 ([try this example](docs/deploy/service.md#try-it-on-loopback)), run `sudo squeeze init` and accept the defaults. Then run `sudo squeeze enable`. Try the local site with `curl -fsS --cacert /etc/squeeze/fullchain.pem https://localhost:8443/`. The wizard also supports multiple subdomains, private VPN access and [automatic HTTPS](docs/deploy/service.md#automatic-https-for-public-names).
+```sh
+squeeze new my-blog
+cd my-blog
+squeeze dev
+```
 
-## Try it locally
+Open the URL printed in the terminal. Try `/api/hello/Sam` to see `{"hello":"Sam"}`. Edit `public/welcome.txt`, save and refresh. Try changing the JSON route in `site.nut`. A syntax error leaves the previous version running.
 
-[Download the developer CLI](https://squeeze.ooblerg.xyz/#desktop) for Linux x86-64, Linux ARM64 or Windows x64. It includes SQGI. Open it to try the localhost demo, or [run and package your own app](docs/start/portable.md).
-
-Here's a complete Squeeze app. The `:name` part of the URL becomes `req.params.name`, and the string you return is what the browser displays.
+Prefer a single file? Save this as `site.nut` and run `squeeze run site.nut`.
 
 ```squirrel
 return function(app) {
@@ -33,21 +36,13 @@ return function(app) {
 }
 ```
 
-**Windows x64** — [Install `squeeze` with Ooblerg](https://squeeze.readthedocs.io/en/latest/start/windows/), which also installs SQGI. Save the code above as `site.nut`. Open a new PowerShell window in that folder and run
+## Ship it
 
-```powershell
-squeeze run site.nut
-```
+From a generated project on Ubuntu, run `squeeze test` and `squeeze build` to check the app and pin its files. Then pick a destination.
 
-**Linux** — [Set up SQGI with GLib and GIO](https://squeeze.readthedocs.io/en/latest/start/install/) and make sure `sqgi` is on your PATH. You can run the [included example](examples/01-basics/greetings.nut) without compiling anything.
-
-```sh
-git clone https://github.com/supercamel/squeeze.git
-cd squeeze
-./tools/squeeze run examples/01-basics/greetings.nut
-```
-
-**On either platform**, open [http://127.0.0.1:8080/hello/Sam](http://127.0.0.1:8080/hello/Sam). You should see **Hello, Sam!** Try changing `Sam` in the URL, then press **Ctrl+C** in the terminal to stop the server.
+- **Desktop app** — Install `sudo apt install squeeze-dev`, then run `squeeze package` for a Linux AppImage or `squeeze package --target windows` for a Windows installer. Look in `dist/`.
+- **HTTPS site** — On the target machine, [deploy the project](docs/start/project.md#deploy-on-ubuntu) with `sudo squeeze deploy --domain your.domain`. Try `--domain localhost` on a fresh installation for private HTTPS.
+- **Existing backend** — Run `sudo squeeze init` and `sudo squeeze enable` to [reverse proxy an existing service](docs/deploy/service.md#try-it-on-loopback). The wizard supports multiple subdomains, VPNs and automatic certificates.
 
 ## Next steps
 

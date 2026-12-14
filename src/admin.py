@@ -78,6 +78,20 @@ def exclusive(path, data, mode=0o644, group=None):
             tmp.unlink(missing_ok=True)
 
 
+def test_certificate(path, temp, sites, created):
+    group = grp.getgrnam("squeeze").gr_gid if path == CONFIG and os.getuid() == 0 else None
+    subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "ec", "-nodes",
+                    "-pkeyopt", "ec_paramgen_curve:prime256v1", "-days", "7",
+                    "-subj", "/CN=localhost", "-addext",
+                    "subjectAltName=" + ",".join("DNS:" + host for host in sites),
+                    "-out", "fullchain.pem", "-keyout", "privkey.pem"], cwd=temp, check=True)
+    for filename in ("privkey.pem", "fullchain.pem"):
+        dest = path.parent / filename
+        mode = (0o640 if group else 0o600) if filename == "privkey.pem" else 0o644
+        exclusive(dest, (Path(temp) / filename).read_bytes(), mode, group)
+        created.append(dest)
+
+
 def wizard(path):
     path = path.absolute()
     if path.exists() or path.is_symlink() or path.suffix != ".nut":
@@ -138,17 +152,7 @@ def wizard(path):
             subprocess.run([CLI, "config", "--dump", "--config", candidate], check=True,
                            stdout=subprocess.DEVNULL)
             if strategy == "test":
-                group = grp.getgrnam("squeeze").gr_gid if path == CONFIG and os.getuid() == 0 else None
-                subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "ec", "-nodes",
-                                "-pkeyopt", "ec_paramgen_curve:prime256v1", "-days", "7",
-                                "-subj", "/CN=localhost", "-addext",
-                                "subjectAltName=" + ",".join("DNS:" + host for host in sites),
-                                "-out", "fullchain.pem", "-keyout", "privkey.pem"], cwd=temp, check=True)
-                for filename in ("privkey.pem", "fullchain.pem"):
-                    dest = path.parent / filename
-                    mode = (0o640 if group else 0o600) if filename == "privkey.pem" else 0o644
-                    exclusive(dest, (Path(temp) / filename).read_bytes(), mode, group)
-                    created.append(dest)
+                test_certificate(path, temp, sites, created)
             exclusive(path, content.encode())
     except Exception:
         for item in created:
@@ -230,6 +234,11 @@ def manage(command):
 def main():
     parser = argparse.ArgumentParser(prog="squeeze")
     commands = parser.add_subparsers(dest="command", required=True)
+    deploy = commands.add_parser("deploy")
+    deploy.add_argument("--domain", required=True)
+    deploy.add_argument("--email")
+    deploy.add_argument("--agree-tos", action="store_true")
+    deploy.add_argument("--dry-run", action="store_true")
     init = commands.add_parser("init")
     mode = init.add_mutually_exclusive_group()
     mode.add_argument("--interactive", action="store_true")
@@ -249,7 +258,10 @@ def main():
     for command in ("enable", "disable", "restart", "reload"):
         commands.add_parser(command)
     args = parser.parse_args()
-    if args.command == "init":
+    if args.command == "deploy":
+        import runpy
+        runpy.run_path(str(ROOT / "deploy.py"))["deploy"](args, sys.modules[__name__])
+    elif args.command == "init":
         if args.interactive or (sys.stdin.isatty() and not args.non_interactive):
             wizard(args.config)
         else:

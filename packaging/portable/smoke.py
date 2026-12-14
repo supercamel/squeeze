@@ -72,6 +72,9 @@ with tempfile.TemporaryDirectory() as tmp:
         print(artifact.name, version, flush=True)
         if 'squeeze run' not in check('--help'):
             raise RuntimeError('missing CLI')
+        check('new', 'trial-app')
+        if not Path('trial-app/public/welcome.txt').is_file():
+            raise RuntimeError('missing project assets')
         Path('site.nut').write_text('return function(app) { app.get("/hello/:name", '
                                     '{public=true}, @(req) "Hello, "+req.params.name+"!") }\n')
         check('build', 'site.nut')

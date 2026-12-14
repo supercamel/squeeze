@@ -1,5 +1,7 @@
 # Installation
 
+For a first app, [install the developer CLI](portable.md) or [use APT](../deploy/apt.md) and follow the [project walkthrough](project.md). The source instructions below are for contributors and embedding.
+
 **Ubuntu 24.04** — [Install the HTTPS service](../deploy/service.md) to route multiple subdomains with a Squirrel script. Use the package file or a [signed APT repository](../deploy/apt.md).
 
 **Windows x64** — [Install the prebuilt package](windows.md) to run a service or embed HTTP. The checkout below is optional.

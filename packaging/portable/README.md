@@ -12,7 +12,7 @@ for target in amd64 arm64 windows; do
 done
 ~~~
 
-Review the runtime sources, versions and checksums before installing the resulting trees and AppImage runtimes as root-owned, read-only inputs under `/opt/squeeze-release/portable`. Keep the APT build sysroots in `/opt/squeeze-release/{amd64,arm64}`. The Linux build uses each sysroot's `usr/local` SQGI binaries and library. To change runtime versions, update the smoke test's expected version and test the new trees before replacing either SDK.
+Review the runtime sources, versions and checksums before installing the resulting trees and AppImage runtimes as root-owned, read-only inputs under `/opt/squeeze-release/portable`. Keep the APT build sysroots in `/opt/squeeze-release/{amd64,arm64}`. The APT build also invokes `tools/build-developer.sh /opt/squeeze-release/portable` once per target, producing the optional `squeeze-dev` package. Install the matching archive build, publish, smoke.sh and build-apt.sh scripts in `/usr/local/lib/squeeze-archive` before releasing. The Linux build uses each sysroot's `usr/local` SQGI binaries and library. To change runtime versions, update the smoke test's expected version and test the new trees before replacing either SDK.
 
 The x86-64 release host also needs Python 3, mksquashfs, unsquashfs, qemu-aarch64-static, NSIS with an amd64 stub, 7z and Wine64. To test one target on that host from a clean checkout as an ordinary user, run
 

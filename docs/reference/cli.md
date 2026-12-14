@@ -1,11 +1,16 @@
 # Command line
 
-[Install Squeeze on Windows](../start/windows.md) to use `squeeze` from PowerShell.
+Follow the [project walkthrough](../start/project.md) or install the [portable CLI](../start/portable.md).
 
 From a checkout call `./tools/squeeze` on Linux or `.\tools\squeeze.cmd` on Windows. With an installed launcher on PATH use `squeeze`. The portable entry point is `sqgi src/cli.nut`.
 
 ~~~text
 squeeze --help
+squeeze new NAME
+squeeze dev [app.nut] [--port N]
+squeeze test
+squeeze build
+squeeze package [app.nut --name NAME] [--target linux|windows] [--output DIR] [--version X.Y.Z]
 squeeze run app.nut [--port N]
 squeeze build app.nut [--dependency relative/path ...]
 squeeze serve app.squeeze [--port N] [--workers N]
@@ -13,11 +18,12 @@ squeeze serve app.squeeze [--port N] [--workers N]
 
 Both launch modes bind to `127.0.0.1`. The default port is 8080. Use `--port 0` for a free port. Read the actual URL from stdout. Each option takes a decimal integer and can occur only once.
 
-On Linux, use [squeeze package](../start/portable.md#package-your-own-app) to distribute a single-file app. The portable developer editions include a localhost demo, `run`, `build` and `version`. Use the Ubuntu package for supervised workers and service commands.
+On Linux, use [squeeze package](../start/portable.md#package-your-own-app) to distribute a project or one file. The portable editions support `new`, `dev`, `test`, `run`, `build`, `demo` and `version`. Use the Ubuntu package for supervised workers and service commands.
 
 ## Ubuntu service commands
 
 ~~~text
+squeeze deploy --domain HOST [--email ADDRESS --agree-tos] [--dry-run]
 squeeze init [--interactive|--non-interactive] [--config server.nut]
 squeeze check|doctor|start [--config server.nut]
 squeeze sites [--pending] [--config server.nut]

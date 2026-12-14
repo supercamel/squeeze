@@ -43,6 +43,8 @@ for arch in amd64 arm64; do
     file=build/squeeze_${version}_$arch.deb
     if [[ $arch == amd64 ]]; then "$base/smoke.sh" "$file"; fi
     cp "$file" "$work/out/$arch.deb"
+    SQUEEZE_TARGET=$arch tools/build-developer.sh /opt/squeeze-release/portable
+    cp "build/squeeze-dev_${version}_$arch.deb" "$work/out/dev-$arch.deb"
 done
 # A failed publication may be retried on the next check.
 if [[ -d $state/ready ]]; then mv "$state/ready" "$work/previous"; fi

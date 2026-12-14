@@ -5,7 +5,15 @@ Build an HTTP API, serve a browser app or add a local endpoint to a GTK window i
 
 ## Choose how to run HTTP
 
-[Install `squeeze` on Windows](start/windows.md) or [start from a checkout](start/install.md).
+[Install with APT on Ubuntu](deploy/apt.md) or [download the CLI for Linux and Windows](start/portable.md). Start with a [small project](start/project.md).
+
+~~~sh
+squeeze new my-blog
+cd my-blog
+squeeze dev
+~~~
+
+Open the printed URL. Edit `public/welcome.txt`, save and refresh the browser.
 
 | Goal | Entry point | Who runs the loop? |
 |---|---|---|

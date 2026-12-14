@@ -66,5 +66,5 @@ return function(S) {
             spec.dependencies[dependency(spec.script,name)]<-digest
         return spec
     }
-    return {build=build,read=read}
+    return {build=build,read=read,dependency=dependency}
 }

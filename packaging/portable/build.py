@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / 'src'))
-from package import ROOT, appimage, bundle, runtime, scaffold
+from package import ROOT, appimage, bundle, runtime, scaffold, windows
 
 
 def prepare(sdk, target):
@@ -32,19 +32,6 @@ def prepare(sdk, target):
             (sdk / target / 'usr/bin/sqgi').unlink()
         else:
             shutil.copytree(out / 'Squeeze', sdk / target, ignore=shutil.ignore_patterns('app'))
-
-
-def windows(tree, output, version):
-    # NSIS needs an explicit uninstall list so other files are never removed.
-    deletes = []
-    for path in sorted(tree.rglob('*'), reverse=True):
-        name = str(path.relative_to(tree)).replace('/', '\\').replace('$', '$$')
-        deletes.append(('RMDir' if path.is_dir() else 'Delete') + ' "$INSTDIR\\' + name + '"')
-    (tree.parent / 'remove.nsh').write_text('\n'.join(deletes) + '\n')
-    shutil.copy(HERE / 'installer.nsi', tree.parent)
-    subprocess.run(['makensis', '-V2', '-DVERSION=' + version, 'installer.nsi'],
-                   cwd=tree.parent, check=True)
-    shutil.move(tree.parent / 'Squeeze-Setup.exe', output / 'Squeeze-Setup.exe')
 
 
 def build(sdk, target, output, prefix):

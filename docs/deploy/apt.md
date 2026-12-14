@@ -12,6 +12,10 @@ curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
 
 To try it with a local application on port 8081, run `sudo squeeze init` and accept the defaults, then run `sudo squeeze enable`. See the [setup guide](service.md#try-it-on-loopback) to check the result.
 
+## Install desktop packaging tools
+
+Run `sudo apt install squeeze-dev` on a build machine with this repository enabled. Both architectures include a prepared native Linux AppImage runtime and the Windows x64 runtime from sqgipkg3. The package installs NSIS and squashfs-tools. A server that only hosts applications needs just `squeeze`. See [the project walkthrough](../start/project.md).
+
 ## Add the Ubuntu repository manually
 
 Check the signing key against the fingerprint below before trusting the archive. Use a terminal with `curl` and `gpg` installed.

@@ -29,11 +29,12 @@ pool=pool/main/s/squeeze
 mkdir -p "$root/$pool"
 declare -A arches
 for deb in "$@"; do
-    [[ $(dpkg-deb -f "$deb" Package) == squeeze ]] || exit 2
+    package=$(dpkg-deb -f "$deb" Package)
+    [[ $package == squeeze || $package == squeeze-dev ]] || exit 2
     arch=$(dpkg-deb -f "$deb" Architecture)
     version=$(dpkg-deb -f "$deb" Version)
     [[ $arch == amd64 || $arch == arm64 ]] || exit 2
-    file=$root/$pool/squeeze_${version}_${arch}.deb
+    file=$root/$pool/${package}_${version}_${arch}.deb
     [[ ! -e $file ]] || { echo "Duplicate package version" >&2; exit 2; }
     install -m644 "$deb" "$file"
     arches[$arch]=1

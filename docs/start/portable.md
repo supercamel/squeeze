@@ -12,6 +12,21 @@ Linux builds target Ubuntu 24.04. On a machine without FUSE, add `--appimage-ext
 
 Open [the demo](http://127.0.0.1:8080/hello/Sam) and press Ctrl+C in the terminal when finished. If the port is busy, run the CLI with `demo --port 0` and use the printed address.
 
+## Use the same commands as the tutorials
+
+On Ubuntu with APT, `squeeze` is already on PATH. For the portable downloads, create a shortcut in your current terminal before changing directories.
+
+~~~sh
+# Linux, from the folder containing the executable AppImage
+alias squeeze="$PWD/Squeeze-$(uname -m).AppImage"
+~~~
+
+~~~powershell
+Set-Alias squeeze "$env:LOCALAPPDATA\Squeeze\Squeeze-console.exe"
+~~~
+
+Try [your first project](project.md) or run the single file below.
+
 ## Run your own app
 
 Save this as `site.nut`.
@@ -61,11 +76,17 @@ On Windows, verify the detached signature with GnuPG and compare `Get-FileHash .
 
 ## Package your own app
 
-Use a Linux build host with Python 3, SQGI 0.3.17, `sqgicheck` and `sqgipkg3` on PATH. Install `squashfs-tools` for Linux or NSIS and the MinGW-w64 toolchain for Windows. The packager downloads dependencies into its SDK cache. From a Squeeze checkout, substitute `./tools/squeeze` for `squeeze`.
+On Ubuntu 24.04 with the [APT repository](../deploy/apt.md) configured, run `sudo apt install squeeze-dev`. The package includes prepared sqgipkg3 runtimes and installs the tools for both targets. Packaging works offline after installation.
 
 ~~~sh
-squeeze package site.nut --name Greetings
-squeeze package site.nut --name Greetings --target windows --version 1.0.1
+# Inside a generated project
+squeeze package
+squeeze package --target windows
+
+# Or package one registration file
+squeeze package site.nut --name Greetings --version 1.0.1
 ~~~
 
-The default output directory is `dist`. Use `--output DIR` to change it. Linux builds target the host CPU. Windows installers target x64. Run `./dist/Greetings.AppImage --port 8081` or install `dist/Greetings-Setup.exe` on Windows. Each bundle runs the one registration file on loopback and includes the runtime. Keep secrets out of the file. Sibling files, assets and native extensions are excluded. Use [an embedded project](embed.md) for a larger application.
+The default output directory is `dist`. Use `--output DIR` to change it. Linux builds target the host CPU. Windows installers target x64. The packaged app listens on loopback, accepts `--port N` and includes its runtime. A project includes the files declared in `squeeze.json`. An explicit script packages just that script. Keep secrets out of both.
+
+For Linux source builds outside APT, use SQGI 0.3.17, `sqgicheck`, `sqgipkg3`, Python 3, squashfs-tools, NSIS and MinGW-w64. Without the prepared SDK, sqgipkg3 fetches its dependencies. For an app that controls its own event loop see [embedding](embed.md).

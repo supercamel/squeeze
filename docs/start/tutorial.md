@@ -1,6 +1,6 @@
 # Your first API
 
-Build a tiny calculator. It greets a user by name, accepts two integers and returns their sum. With the [Windows package](windows.md), use any writable folder. From a [source checkout](install.md) replace `squeeze` with `./tools/squeeze` on Linux or `.\tools\squeeze.cmd` on Windows.
+Build a tiny calculator. It greets a user by name, accepts two integers and returns their sum. Use an empty working folder with [the developer CLI](portable.md) or [APT](../deploy/apt.md). From a [source checkout](install.md) replace `squeeze` with `./tools/squeeze` on Linux or `.\tools\squeeze.cmd` on Windows.
 
 ## 1. Register a public route
 

@@ -9,7 +9,7 @@ return function(S,root,args,usage) {
             " (SQGI "+import("system").runtime.sqgi_version+")")
         return
     }
-    if (["init","sites","logs","enable","disable","restart","reload"].find(command)!=null ||
+    if (["deploy","init","sites","logs","enable","disable","restart","reload"].find(command)!=null ||
         (command=="config" && args.len()>1 && args[1]!="--dump")) {
         local child=Gio.Subprocess.new(["/usr/bin/python3","-I",root+"/admin.py"].extend(args),
             Gio.SubprocessFlags.stdin_inherit)

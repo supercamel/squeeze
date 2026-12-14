@@ -12,7 +12,7 @@ ready=/var/lib/squeeze-build/ready
 [[ -d "$ready" ]] || exit 0
 work=$(mktemp -d "$root/releases/.build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-for file in tag tag.sig amd64.deb arm64.deb; do
+for file in tag tag.sig; do
     cp -P "$ready/$file" "$work/$file"
     [[ -f "$work/$file" && ! -L "$work/$file" ]]
 done
@@ -29,18 +29,27 @@ if [[ -f $root/current/release.txt ]]; then
     fi
     dpkg --compare-versions "$version" gt "$old"
 fi
+for file in amd64.deb arm64.deb dev-amd64.deb dev-arm64.deb; do
+    cp -P "$ready/$file" "$work/$file"
+    [[ -f "$work/$file" && ! -L "$work/$file" ]]
+done
 for arch in amd64 arm64; do
-    [[ $(dpkg-deb -f "$arch.deb" Version) == "$version" ]]
-    [[ $(dpkg-deb -f "$arch.deb" Architecture) == "$arch" ]]
+    [[ $(dpkg-deb -f "$arch.deb" Package) == squeeze ]]
+    [[ $(dpkg-deb -f "dev-$arch.deb" Package) == squeeze-dev ]]
+    for file in "$arch.deb" "dev-$arch.deb"; do
+        [[ $(dpkg-deb -f "$file" Version) == "$version" ]]
+        [[ $(dpkg-deb -f "$file" Architecture) == "$arch" ]]
+    done
 done
 # Include earlier versions so existing APT lists continue to resolve.
 shopt -s nullglob
-"$base/build-apt.sh" "$fingerprint" "$work/public/apt" amd64.deb arm64.deb \
+"$base/build-apt.sh" "$fingerprint" "$work/public/apt" amd64.deb arm64.deb dev-amd64.deb dev-arm64.deb \
     "$root"/current/apt/pool/main/s/squeeze/*.deb
 cmp "$base/archive.gpg" public/apt/squeeze-archive-keyring.gpg
 python3 -I "$base/render.py" "$work/public" "$version"
 printf '%s %s\n' "$version" "$commit" > public/release.txt
 for arch in amd64 arm64; do
+    cmp "dev-$arch.deb" "public/apt/pool/main/s/squeeze/squeeze-dev_${version}_$arch.deb"
     cmp "$arch.deb" "public/apt/pool/main/s/squeeze/squeeze_${version}_$arch.deb"
 done
 target="releases/$version-$commit"

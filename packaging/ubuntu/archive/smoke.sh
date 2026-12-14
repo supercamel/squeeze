@@ -9,6 +9,8 @@ dpkg-deb -x "$deb" "$work"
 cd "$work"
 cli=$work/usr/bin/squeeze
 "$cli" version | grep -F "Squeeze $(dpkg-deb -f "$deb" Version) "
+"$cli" new first-app
+(cd first-app && "$cli" test && "$cli" build)
 "$cli" init --non-interactive --config "$work/server.nut"
 "$cli" sites --config "$work/server.nut" | grep -F 'cloud.example.com -> http://localhost:8082'
 printf 'return function(app) { app.get("/", { public=true }, @(req) "hello") }\n' >site.nut

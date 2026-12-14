@@ -46,6 +46,9 @@ def main():
     if args.proxy or args.service:
         run(sys.executable, "tests/proxy.py", *(["--http2"] if args.http2 or args.http3 else []))
     linux = sys.platform.startswith("linux")
+    if linux:
+        for name in ("journey", "portable", "deploy"):
+            run(sys.executable, f"tests/{name}.py")
     managed = linux and (build / "SqGuard-1.0.typelib").is_file() and shutil.which("prlimit")
     run(sys.executable, "tests/cli.py", *(["--managed"] if managed else []))
     if args.workers or args.sandbox or (linux and shutil.which("prlimit")) or (windows and (build / "SqWin-1.0.typelib").exists()):

@@ -2,28 +2,55 @@
 // runs in the worker for serve, or directly in the explicit run mode.
 local GLib=import("GLib")
 return function(root,vargv,portable) {
+    seterrorhandler(function(err) {
+        local message=typeof err=="string"?err:"command failed"
+        if (typeof err=="instance") {
+            try {message=err.message} catch (_) {}
+        }
+        error("Squeeze: "+message+"\n")
+    })
+    local projectMode=false
     local S=import(root+"/../squeeze.nut")
-    local usage="squeeze run app.nut [--port N]\n"+
-                "squeeze build app.nut [--dependency relative/path ...]\n"
-    if (GLib.DIR_SEPARATOR_S=="/") usage+="squeeze package app.nut --name NAME [--target linux|windows] [--output DIR]\n"
+    local project=import(root+"/project.nut")(S)
+    local usage="squeeze new NAME\nsqueeze dev [app.nut] [--port N]\nsqueeze test\n"+
+                "squeeze run [app.nut] [--port N]\n"+
+                "squeeze build [app.nut] [--dependency relative/path ...]\n"
+    if (GLib.DIR_SEPARATOR_S=="/") usage+="squeeze package [app.nut --name NAME] [--target linux|windows] [--output DIR] [--version X.Y.Z]\n"
     if (portable) {
         usage+="squeeze demo [--port N]\nsqueeze version\n"
         if (!vargv.len() || vargv[0]=="demo") {
             vargv=["run",root+"/demo.nut"].extend(vargv.len()?vargv.slice(1):[])
-        } else if (["version","--help","package","run","build"].find(vargv[0])==null) throw usage
-    } else usage+="squeeze serve app.squeeze [--port N] [--workers N]\n"+
+        } else if (["version","--help","package","run","build","dev","new","test"].find(vargv[0])==null) throw "This portable edition supports:\n"+usage
+    } else {
+        if (GLib.DIR_SEPARATOR_S=="/") usage+="squeeze deploy --domain HOST [--email EMAIL --agree-tos] [--dry-run]\n"
+        usage+="squeeze serve app.squeeze [--port N] [--workers N]\n"+
                 "squeeze init [--interactive|--non-interactive] [--config server.nut]\n"+
                 "squeeze check|doctor|start [--config server.nut]\n"+
                 "squeeze sites [--pending] [--config server.nut]\n"+
                 "squeeze config --dump|--diff [--config server.nut]\nsqueeze config --live\n"+
                 "squeeze version|enable|disable|restart|status|reload\n"+
                 "squeeze logs [-f] [-n N]\n"
-    if (vargv.len()==1 && vargv[0]=="--help") {print(usage);return}
-    if (vargv.len() && ["init","check","sites","doctor","start","config","version","status","reload","enable","disable","restart","logs"].find(vargv[0])!=null) {
-        // Never print a VM stack or local variables with service diagnostics.
-        seterrorhandler(function(err) {
-            error("Squeeze: "+(typeof err=="string"?err:"service command failed")+"\n")
-        })
+    }
+    if (!vargv.len() || (vargv.len()==1 && vargv[0]=="--help")) {print(usage);return}
+    if (vargv.len() && vargv[0]=="new") {
+        if (vargv.len()!=2) throw "Usage: squeeze new NAME"
+        project.create(vargv[1])
+        return
+    }
+    if (vargv.len() && vargv[0]=="test") {
+        if (vargv.len()!=1) throw "Usage: squeeze test"
+        local dir=GLib.get_current_dir()
+        project.read(dir,true)
+        import(dir+"/test.nut")(import(dir+"/site.nut"))
+        print("Tests passed\n")
+        return
+    }
+    if (vargv.len() && ["build","dev","run"].find(vargv[0])!=null &&
+        (vargv.len()==1 || vargv[1].find("--")==0)) {
+        projectMode=true
+        vargv.insert(1,"site.nut")
+    }
+    if (vargv.len() && ["deploy","init","check","sites","doctor","start","config","version","status","reload","enable","disable","restart","logs"].find(vargv[0])!=null) {
         import(root+"/service.nut")(S,root,vargv,usage)
         return
     }
@@ -40,13 +67,15 @@ return function(root,vargv,portable) {
         if (!child.get_successful()) throw "packaging failed"
         return
     }
-    if (vargv.len()<2 || ["run","build","serve"].find(vargv[0])==null) throw usage
+    if (vargv.len()<2 || ["run","dev","build","serve"].find(vargv[0])==null) throw usage
     local command=vargv[0], file=GLib.canonicalize_filename(vargv[1],null)
     local suffix=command=="serve"?".squeeze":".nut"
     if (!endswith(file,suffix)) throw usage
     local stem=file.slice(0,-suffix.len()), script=stem+".nut", manifest=stem+".squeeze"
     local manifests=import(root+"/manifest.nut")(S)
-    local args={}, dependencies=[]
+    if (!GLib.file_test(file,GLib.FileTest.is_regular))
+        throw "Cannot open "+file+". Check the filename or run squeeze new my-app."
+    local args={}, dependencies=projectMode?project.read(GLib.path_get_dirname(file),false):[]
     for (local i=2;i<vargv.len();i+=2) {
         local name=vargv[i]
         if (command=="build" && name=="--dependency" && i+1<vargv.len()) {
@@ -67,6 +96,10 @@ return function(root,vargv,portable) {
     local announce=function(bound) {
         print("Listening on http://127.0.0.1:"+bound+"\n")
         stdout.flush()
+    }
+    if (command=="dev") {
+        import(root+"/dev.nut")(S,script,port,project,manifests,announce,!("--port" in args))
+        return
     }
     if (command=="build") {
         manifests.build(script,manifest,dependencies)

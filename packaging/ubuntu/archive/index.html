@@ -72,7 +72,18 @@ summary{cursor:pointer;font-weight:600}
 <pre><span># Ubuntu 24.04 · @ARCHES@</span>
 @INSTALL@</pre>
 </details>
-<h2>2. Try it on localhost</h2>
+<h2>2. Create an app</h2>
+<pre>squeeze new my-blog
+cd my-blog
+squeeze dev</pre>
+<p>Open the printed URL, then try <code>/api/hello/Sam</code>. Edit <code>public/welcome.txt</code> and refresh. Press Ctrl+C before continuing.</p>
+<pre>squeeze test
+squeeze build
+sudo squeeze deploy --domain localhost
+curl -fsS --cacert /etc/squeeze/fullchain.pem https://localhost:8443/</pre>
+<p>For a public app, start with the <a href="https://squeeze.readthedocs.io/en/latest/start/project/#deploy-on-ubuntu">deployment guide</a>. For desktop distribution, install <code>sudo apt install squeeze-dev</code> and run <code>squeeze package</code> or <code>squeeze package --target windows</code>.</p>
+<h2>Already have a service?</h2>
+<p>On a fresh installation, use the proxy wizard for an existing backend.</p>
 <p>Start your HTTP app on port 8081 or run this example from an empty directory.</p>
 <pre>echo 'return function(app) { app.get("/", {public=true}, @(req) "Hello from Squeeze!") }' &gt; site.nut
 squeeze run site.nut --port 8081</pre>
@@ -80,7 +91,7 @@ squeeze run site.nut --port 8081</pre>
 <pre>sudo squeeze init
 sudo squeeze enable
 curl -fsS --cacert /etc/squeeze/fullchain.pem https://localhost:8443/</pre>
-<h2>3. Route your own services</h2>
+<h2>Route your own services</h2>
 <p>For public sites, use names you control and make ports 80 and 443 available. This example requests certificates through Certbot when you enable the service.</p>
 <pre><span>// /etc/squeeze/server.nut</span>
 return function(server) {
@@ -92,7 +103,7 @@ return function(server) {
 </section>
 <section id="desktop">
 <h2>Run a Squirrel app locally</h2>
-<p>Download the developer CLI with its own runtime. Start it to try the demo at <code>http://127.0.0.1:8080</code>, or run your own <code>site.nut</code>. For a managed HTTPS service, use APT above.</p>
+<p>Download the developer CLI with its own runtime. Open it to try the demo at <code>http://127.0.0.1:8080</code>, or create a project in your terminal. For a managed HTTPS service, use APT above.</p>
 <div class="downloads">
 <a href="/downloads/Squeeze-x86_64.AppImage">Linux x86-64 · AppImage</a>
 <a href="/downloads/Squeeze-aarch64.AppImage">Linux ARM64 · AppImage</a>
@@ -101,10 +112,15 @@ return function(server) {
 <p>On Linux, make the AppImage executable. On Windows, run the per-user installer and open Squeeze from Start.</p>
 <pre><span># Linux x86-64 · change x86_64 to aarch64 for ARM64</span>
 chmod +x Squeeze-x86_64.AppImage
-./Squeeze-x86_64.AppImage run site.nut
+./Squeeze-x86_64.AppImage new my-blog
+cd my-blog
+../Squeeze-x86_64.AppImage dev
 
 <span># Windows PowerShell</span>
-&amp; "$env:LOCALAPPDATA\Squeeze\Squeeze-console.exe" run site.nut</pre>
+Set-Alias squeeze "$env:LOCALAPPDATA\Squeeze\Squeeze-console.exe"
+squeeze new my-blog
+cd my-blog
+squeeze dev</pre>
 <p>To update, download the latest build and replace the AppImage or rerun Setup. See <a href="/downloads/release.txt">version and source commit</a>, <a href="/downloads/SHA256SUMS">SHA-256 checksums</a>, <a href="/downloads/SHA256SUMS.asc">OpenPGP signature</a> and <a href="https://github.com/supercamel/squeeze/blob/main/docs/start/portable.md">verification and packaging instructions</a>.</p>
 </section>
 </main>

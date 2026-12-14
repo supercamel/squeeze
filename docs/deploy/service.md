@@ -2,6 +2,8 @@
 
 Put several local services behind a single HTTPS port. The Ubuntu package includes a private SQGI runtime, the static checker, the configuration evaluator, HTTP/2, managed workers and a systemd unit. It needs no compiler on the target host. The backends can be written in any language.
 
+For an app created with `squeeze new`, follow [deploy on Ubuntu](../start/project.md#deploy-on-ubuntu). The steps below connect existing HTTP servers.
+
 ## Try it on loopback
 
 First [install from the signed APT repository](apt.md) on Ubuntu 24.04 for amd64 or arm64. Alternatively, install a [locally built package](#build-the-package). A fresh installation leaves the service disabled.
@@ -33,7 +35,7 @@ Use a disposable Ubuntu 24.04 machine for this walkthrough. Both names are examp
 This is a separate walkthrough for a fresh machine. Use the noninteractive option to create the two-site example. The command also defaults to this mode when standard input is not a terminal.
 
 ~~~sh
-sudo apt install ./squeeze_0.3.1_$(dpkg --print-architecture).deb
+sudo apt install ./squeeze_0.4.0_$(dpkg --print-architecture).deb
 squeeze version
 sudo squeeze init --non-interactive
 squeeze sites --pending
@@ -183,4 +185,4 @@ sudo apt install build-essential pkg-config libglib2.0-dev libgirepository1.0-de
 tools/build-ubuntu.sh
 ~~~
 
-Copy the resulting `build/squeeze_0.3.1_*.deb` to the target machine. For development use `make service` and `./tools/squeeze start --config path/to/server.nut`. Use a loopback address and a high port to test as an ordinary user.
+Copy the resulting `build/squeeze_0.4.0_*.deb` to the target machine. For development use `make service` and `./tools/squeeze start --config path/to/server.nut`. Use a loopback address and a high port to test as an ordinary user.
