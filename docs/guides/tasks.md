@@ -44,4 +44,6 @@ The group prefix itself uses the empty child path. A child path of `/` would reg
 
 ## Moving beyond one process
 
-Restarting the server clears the table. With a worker pool, each worker would own a different table and ID counter. For shared state, place creation, ownership checks and updates in a store that supports atomic operations. Give each worker access only to the resources it needs. See [access policies](access.md) and [managed applications](../deploy/workers.md).
+Restarting the server clears the table. With a worker pool, each worker would own a different table and ID counter. To keep tasks across restarts, you could use [sqsql](https://sqsql.readthedocs.io/) to store them in a SQLite file. The [sqsql repository](https://github.com/supercamel/sqsql) includes runnable Squirrel examples.
+
+For shared state, place creation, ownership checks and updates in a store that supports atomic operations. Give each worker access only to the resources it needs. See [access policies](access.md) and [managed applications](../deploy/workers.md).

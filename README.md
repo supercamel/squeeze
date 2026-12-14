@@ -47,6 +47,7 @@ From a generated project on Ubuntu, run `squeeze test` and `squeeze build` to ch
 ## Next steps
 
 - [Build your first JSON API](https://squeeze.readthedocs.io/en/latest/start/tutorial/) or try the [task list and browser poll](examples/README.md#3-complete-apps).
+- Store app data in a SQL database with [sqsql](https://sqsql.readthedocs.io/), a separate SQGI Squirrel library. See the [examples on GitHub](https://github.com/supercamel/sqsql).
 - [Route subdomains to different services](docs/deploy/proxy.md) with a single HTTPS reverse proxy.
 - [Embed Squeeze in an existing app](https://squeeze.readthedocs.io/en/latest/start/embed/) and let your app run the event loop.
 - See the [technical reference](REFERENCE.md) for protocol support, worker configuration, tests and benchmarks.

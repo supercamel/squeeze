@@ -32,6 +32,7 @@ Run `squeeze run site.nut` and open [127.0.0.1:8080](http://127.0.0.1:8080/). Fr
 | I want to… | Start here |
 |---|---|
 | See working code | [Examples by difficulty](../examples/README.md) and [task API walkthrough](guides/tasks.md) |
+| Store app data in a SQL database | [sqsql documentation](https://sqsql.readthedocs.io/) and [source on GitHub](https://github.com/supercamel/sqsql) |
 | Add HTTP to an existing event loop | [GTK4 desktop and Android](guides/gtk.md) |
 | Send updates to a browser | [WebSockets](guides/websockets.md) or [streaming responses](guides/files.md#stream-a-response) |
 | Understand an API call | [API index](reference/api.md), [Servers](reference/servers.md), [routes](reference/routes.md), [requests and responses](reference/messages.md) |
