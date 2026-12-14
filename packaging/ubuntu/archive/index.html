@@ -73,10 +73,13 @@ summary{cursor:pointer;font-weight:600}
 @INSTALL@</pre>
 </details>
 <h2>2. Try it on localhost</h2>
-<p>Start an HTTP app on port 8081. Accept the wizard defaults to try it privately with a seven-day local certificate.</p>
+<p>Start your HTTP app on port 8081 or run this example from an empty directory.</p>
+<pre>echo 'return function(app) { app.get("/", {public=true}, @(req) "Hello from Squeeze!") }' &gt; site.nut
+squeeze run site.nut --port 8081</pre>
+<p>Leave that running. In another terminal, accept the wizard defaults to try it privately with a seven-day local certificate.</p>
 <pre>sudo squeeze init
 sudo squeeze enable
-curl --cacert /etc/squeeze/fullchain.pem https://localhost:8443/</pre>
+curl -fsS --cacert /etc/squeeze/fullchain.pem https://localhost:8443/</pre>
 <h2>3. Route your own services</h2>
 <p>For public sites, use names you control and make ports 80 and 443 available. This example requests certificates through Certbot when you enable the service.</p>
 <pre><span>// /etc/squeeze/server.nut</span>

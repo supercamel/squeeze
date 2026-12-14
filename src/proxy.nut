@@ -17,7 +17,7 @@ return function(S) {
                 local ip=host=="[::1]"?"::1":"127.0.0.1"
                 local names=ip=="::1"?[url]:["http://127.0.0.1:"+port,"http://localhost:"+port]
                 local address=Gio.InetSocketAddress.new(Gio.InetAddress.new_from_string(ip),port)
-                return {address=address,names=names,idle=[],retryAt=0,due=0,checking=false,healthy=null}
+                return {address=address,authority=url.slice(7),names=names,idle=[],retryAt=0,due=0,checking=false,healthy=null}
             }
         }
         throw "expected a loopback HTTP origin with an explicit port"
@@ -27,10 +27,13 @@ return function(S) {
 
     // The front end already validated the target and decoded request framing.
     // Build a fresh HTTP/1.1 message on a dedicated socket for this exchange.
-    local requestHead=function(req,settings,encoding) {
+    local requestHead=function(req,settings,origin,encoding) {
         local h=req.headers, colon=h.host.find(":")
-        local worker="worker" in settings?settings.worker:null
-        local lines=[req.method+" "+req.target+" HTTP/1.1","Host: "+(worker?worker:h.host),
+        // A local app accepts its own listener authority. Keep the original
+        // client-facing authority in X-Forwarded-Host for all mappings.
+        local localHost="worker" in settings || !settings.preserveHost
+        local authority=localHost?origin.authority:h.host
+        local lines=[req.method+" "+req.target+" HTTP/1.1","Host: "+authority,
             "X-Forwarded-Host: "+h.host,"X-Forwarded-Proto: https",
             "X-Forwarded-Port: "+(colon==null?"443":h.host.slice(colon+1)),
             "X-Forwarded-For: "+req.peerIp,"Accept-Encoding: "+encoding,
@@ -40,7 +43,7 @@ return function(S) {
             if (name=="sec-websocket-extensions" || (!settings.cookies && name=="cookie") || name in hop || name=="host" || name=="expect" || name=="accept-encoding" ||
                 name=="forwarded" || name=="x-real-ip" || name.find("x-forwarded-")==0 ||
                 name.find("_")!=null) continue
-            if (worker && name=="origin" && S.sameOrigin(req,value)) value="http://"+worker
+            if (localHost && name=="origin" && S.sameOrigin(req,value)) value="http://"+authority
             lines.append(name+": "+value)
         }
         if (req.body.len() || "content-length" in h || req.chunked)
@@ -295,7 +298,7 @@ return function(S) {
                 try {raw=await task} catch (_) {S.fail(502)}
                 conn.pendingControl=null
                 local upstream=Upstream(raw,limits)
-                await S.proxyWebSocket(conn,req,upstream,requestHead(req,site,"identity"),this,plan.recheck)
+                await S.proxyWebSocket(conn,req,upstream,requestHead(req,site,origin,"identity"),this,plan.recheck)
             } catch (err) {releaseSocket(ip);throw err}
             releaseSocket(ip)
             return false
@@ -348,7 +351,7 @@ return function(S) {
     }
     local optionsFor=function(options,limits) {
         if (typeof options!="table") throw "expected proxy options"
-        local route={}, site={api=false,allow=null,browser=null,rates=null,cookies=true,
+        local route={}, site={preserveHost=true,api=false,allow=null,browser=null,rates=null,cookies=true,
             webSockets=false,compression=false,pool=0,healthMs=0,cursor=0,origins=[]}
         foreach (k,v in options) {
             if (["public","authenticated","permissions","authorize","bodyBytes","handlerMs"].find(k)!=null)
@@ -370,7 +373,7 @@ return function(S) {
                     throw "expected request rate limits"
                 site.rates=S.RateLimiter(v)
             }
-            else if ((k=="cookies" || k=="compression" || k=="webSockets") && typeof v=="bool") site[k]=v
+            else if ((k=="preserveHost" || k=="cookies" || k=="compression" || k=="webSockets") && typeof v=="bool") site[k]=v
             else if (k=="healthMs" && typeof v=="integer" && v>=1000 && v<=3600000) site.healthMs=v
             else if (k=="pool" && typeof v=="integer" && v>=0 && v<=8) site.pool=v
             else throw "invalid proxy option"
@@ -395,7 +398,9 @@ return function(S) {
             if (!urls.len() || urls.len()>8) throw "expected one to eight origins"
             local origins=[]
             foreach (item in urls) origins.append(originFor(item))
-            registerHost(name,options).origins=origins
+            local site=registerHost(name,options)
+            if (!("preserveHost" in options)) site.preserveHost=name.tolower()!="localhost"
+            site.origins=origins
             return this
         }
         function registerHost(name,options) {
@@ -470,7 +475,7 @@ return function(S) {
                 }
                 if (!upstream) throw "no healthy upstream"
                 if (timer==null || req.cancelled) throw "expired"
-                await upstream.send(requestHead(req,site,encoding))
+                await upstream.send(requestHead(req,site,origin,encoding))
                 if (req.body.len()) await upstream.send(req.body)
                 local head=await upstream.readResponse()
                 reply=response(head,origin,req,res,site,encoding)

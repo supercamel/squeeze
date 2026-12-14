@@ -118,16 +118,19 @@ return function(S,root,args,usage) {
                 local options=expand(record[0],record[3])
                 foreach (k,_ in options)
                     if (["profile","public","bodyBytes","handlerMs","allow","rates","security",
-                         "cookies","compression","pool","webSockets","healthMs"].find(k)==null) throw "invalid site option"
+                         "cookies","compression","pool","webSockets","healthMs","preserveHost"].find(k)==null) throw "invalid site option"
                 local kind=record[0], origin=record[2]
                 if (kind=="proxy") {
                     local policy=clone options
                     local api="profile" in policy && policy.profile=="api"
                     if ("profile" in policy) delete policy.profile
                     proxy.proxy_host(record[1],origin,policy)
-                    proxy.bindings[record[1].tolower()].site.api=api
+                    local site=proxy.bindings[record[1].tolower()].site
+                    site.api=api
+                    options.preserveHost<-site.preserveHost
                 }
                 else {
+                    if ("preserveHost" in options) throw "preserveHost requires a proxy"
                     if ("healthMs" in options) throw "healthMs requires a proxy"
                     origin=file(origin)
                     if (kind=="static") {

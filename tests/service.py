@@ -77,6 +77,38 @@ class Service(unittest.TestCase):
         self.assertNotIn(b"privkey.pem", dump)
         self.assertEqual(json.loads(dump)["tls"]["private_key"], "[redacted]")
 
+    def test_local_wizard_with_squeeze_run(self):
+        # Use dynamic ports so this also runs on a developer workstation.
+        script = self.base / "site.nut"
+        script.write_text('return function(app) { app.get("/", {public=true}, @(req) "Hello!") }')
+        backend = subprocess.Popen([CLI, "run", script, "--port", "0"], stdout=subprocess.PIPE)
+        try:
+            backend_port = int(read_status(backend).rsplit(b":", 1)[1])
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            answers = ["", str(port), "", str(backend_port), "", "", "", ""]
+            subprocess.run([CLI, "init", "--interactive", *self.flags], check=True, timeout=12,
+                           input=("\n".join(answers) + "\n").encode(), capture_output=True)
+            tls = ssl.create_default_context(cafile=str(self.base / "fullchain.pem"))
+            front = subprocess.Popen([CLI, "start", *self.flags], stdout=subprocess.PIPE)
+            try:
+                read_status(front)
+                with socket.create_connection(("127.0.0.1", port), 6) as raw:
+                    with tls.wrap_socket(raw, server_hostname="localhost") as stream:
+                        client = HTTPConnection("localhost", port)
+                        client.sock = stream
+                        client.request("GET", "/")
+                        with client.getresponse() as response:
+                            self.assertEqual(response.status, 200)
+                            self.assertEqual(response.read(), b"Hello!")
+            finally:
+                front.terminate()
+                front.communicate(timeout=12)
+        finally:
+            backend.terminate()
+            backend.communicate(timeout=12)
+
     def test_wizard(self):
         def answer(*values):
             result = subprocess.run([CLI, "init", "--interactive", *self.flags], capture_output=True,

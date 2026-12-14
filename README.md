@@ -19,7 +19,7 @@ On Ubuntu 24.04 for x86-64 or ARM64, [review the installer](https://squeeze.oobl
 curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
 ```
 
-With an HTTP app on port 8081, run `sudo squeeze init` and accept the defaults. Then run `sudo squeeze enable`. Try the local site with `curl --cacert /etc/squeeze/fullchain.pem https://localhost:8443/`. The wizard also supports multiple subdomains, private VPN access and [automatic HTTPS](docs/deploy/service.md#automatic-https-for-public-names).
+With an HTTP app on port 8081 ([try this example](docs/deploy/service.md#try-it-on-loopback)), run `sudo squeeze init` and accept the defaults. Then run `sudo squeeze enable`. Try the local site with `curl -fsS --cacert /etc/squeeze/fullchain.pem https://localhost:8443/`. The wizard also supports multiple subdomains, private VPN access and [automatic HTTPS](docs/deploy/service.md#automatic-https-for-public-names).
 
 ## Try it locally
 

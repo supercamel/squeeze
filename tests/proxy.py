@@ -246,6 +246,14 @@ class Proxy(unittest.TestCase):
         self.request("custom", "/echo", "POST", b"ok", 201, Origin="https://trusted.example.com")
         self.request("logs", "/echo", "POST", b"ok", 403, Origin="https://trusted.example.com")
 
+    def test_local_backend_authority(self):
+        body, _ = self.request("localapp")
+        headers = json.loads(body)["headers"]
+        self.assertRegex(headers["host"], r"^localhost:[0-9]+$")
+        self.assertEqual(headers["origin"], "http://" + headers["host"])
+        self.assertEqual(headers["x-forwarded-host"], f"localapp.example.com:{self.port}")
+        self.assertEqual(headers["x-forwarded-proto"], "https")
+
     def test_hosts_on_one_connection(self):
         path = "/v1/%69tems?a=one%20two&b=%32&b=3"
         for service in ["logs", "cloud", "LOGS"]:

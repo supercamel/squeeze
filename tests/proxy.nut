@@ -8,6 +8,8 @@ local reject=function(name,url,options) {
 }
 proxy.proxy_host("logs.example.com",logs,{public=true,bodyBytes=2048})
 proxy.proxy_host("cloud.example.com",cloud,{public=true})
+proxy.proxy_host("localapp.example.com",cloud,{public=true,preserveHost=false})
+reject("bad.example.com",logs,{public=true,preserveHost=1})
 proxy.proxy_host("private.example.com",logs,{authenticated=true,permissions=["read"]})
 proxy.proxy_host("slow.example.com",logs,{public=true,handlerMs=300})
 proxy.proxy_host("down.example.com","http://127.0.0.1:"+vargv[4],{public=true})
