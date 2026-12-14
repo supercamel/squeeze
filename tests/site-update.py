@@ -18,7 +18,8 @@ class SiteUpdate(unittest.TestCase):
         self.enterContext(patch.dict(os.environ))
         self.update = runpy.run_path(str(SCRIPT))['main']
         self.env = self.update.__globals__
-        self.env.update(STATE=root, ACTIVE=root/'active', REJECTED=root/'rejected',
+        self.listeners = self.env["listeners"]
+        self.env.update(SYSTEMD=root, STATE=root, ACTIVE=root/'active', REJECTED=root/'rejected',
                         PENDING=root/'pending', candidate=Mock(return_value='0.6.0'),
                         installed=Mock(return_value='0.5.0'), run=Mock(), trial=Mock(),
                         install=Mock(), listeners=Mock())
@@ -61,6 +62,18 @@ class SiteUpdate(unittest.TestCase):
         self.env['candidate'].assert_not_called()
         self.env['install'].assert_called_once_with('0.5.0')
         self.env['listeners'].assert_called_once_with(True)
+
+    def test_catalogue_opt_in(self):
+        config = self.env["SYSTEMD"] / "ooblerg-server.service.d" / "50-squeeze-package.conf"
+        self.listeners(True)
+        run = self.env["run"]
+        self.assertNotIn("ooblerg-server.service", str(run.call_args_list))
+        config.parent.mkdir()
+        config.touch()
+        run.reset_mock()
+        self.listeners(True)
+        restarted = [c.args[2] for c in run.call_args_list if c.args[:2] == ("systemctl", "restart")]
+        self.assertEqual(restarted, ["ooblerg-server.service", "squeeze-http.service", "squeeze-https.service"])
 
     def test_success(self):
         self.update()

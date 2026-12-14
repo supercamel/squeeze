@@ -7,6 +7,7 @@ cd "$work"
 http=80
 https=443
 tls=()
+catalogue=/etc/systemd/system/ooblerg-server.service.d/50-squeeze-package.conf
 if [[ $# == 1 ]]; then
     # This branch runs as a transient, unprivileged account. Never use the
     # production key or bind a public address while evaluating a new package.
@@ -23,12 +24,22 @@ if [[ $# == 1 ]]; then
     tls=(--cacert "$PWD/chain.pem")
     runtime=$PWD/root/usr/libexec/squeeze
     export SQUEEZE_CANDIDATE=1 CREDENTIALS_DIRECTORY="$PWD" SQGI_JIT=0 GSETTINGS_BACKEND=memory
+    pids=()
+    trap 'kill "${pids[@]}" 2>/dev/null || true; wait || true; rm -r -- "$work"' EXIT
+    if [[ -f $catalogue ]]; then
+        # Keep candidate data and metrics separate from the live catalogue.
+        export OOBLERG_CANDIDATE=1
+        OOBLERG_ACCEL_FILES=1 OOBLERG_FRONTEND_HOSTS=ooblerg.xyz,www.ooblerg.xyz \
+            SQUEEZE_MODULE="$PWD/squeeze/squeeze.nut" LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" \
+            "$runtime/sqgi" /opt/ooblerg/server/main.nut --serve --root=/opt/ooblerg \
+            --repo-dir=/opt/ooblerg/out/repo --metrics-dir="$PWD/metrics" --host=127.0.0.1 --port=18787 &
+        pids+=("$!")
+    fi
     LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" "$runtime/sqgi" "$PWD/http.nut" &
-    hp=$!
+    pids+=("$!")
     GIO_MODULE_DIR=/usr/local/lib/squeeze-site/gio GIO_USE_TLS=openssl SQUEEZE_TLS=hybrid \
         LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" "$runtime/sqgi" "$PWD/service.nut" &
-    sp=$!
-    trap 'kill "$hp" "$sp" 2>/dev/null || true; wait || true; rm -r -- "$work"' EXIT
+    pids+=("$!")
 fi
 
 fetch() {
@@ -62,4 +73,14 @@ for file in install.sh apt/dists/noble/InRelease; do
     fetch https squeeze.ooblerg.xyz "$https" "/$file"
     cmp response "/srv/squeeze-archive/current/$file"
 done
+if [[ $# == 1 && -f $catalogue ]]; then
+    test -s metrics/events.jsonl
+    for pid in "${pids[@]}"; do
+        test -r "/proc/$pid/maps"
+        if grep -qi libsoup "/proc/$pid/maps"; then
+            echo "Unexpected libsoup dependency in candidate" >&2
+            exit 1
+        fi
+    done
+fi
 echo "Ooblerg HTTP and HTTPS checks passed on $http and $https"
