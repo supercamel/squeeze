@@ -36,11 +36,27 @@ install_squeeze() {
     as_root install -d -m 0755 /etc/apt/keyrings
     as_root install -m 0644 "$tmp/key.gpg" "$keyring"
     as_root install -m 0644 "$tmp/squeeze.list" "$list"
-    as_root apt-get -o APT::Update::Error-Mode=any update
+    # A failure in an unrelated repository must not block installation.
+    # Keep the other indexes, especially Ubuntu's dependency lists.
+    refresh() {
+        as_root apt-get -o Dir::Etc::sourcelist="$1" -o Dir::Etc::sourceparts=- \
+            -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update
+    }
+    echo 'Checking the signed Squeeze repository...'
+    refresh "$list"
+    ubuntu=/etc/apt/sources.list.d/ubuntu.sources
+    if [ -s "$ubuntu" ]; then
+        refresh "$ubuntu"
+    elif ! apt-get -s install squeeze >/dev/null 2>&1; then
+        # Custom mirror layouts may need their initial dependency indexes.
+        as_root apt-get update || echo 'Some sources failed. Trying available indexes.' >&2
+    fi
+    echo 'Installing Squeeze...'
     as_root apt-get install -y squeeze
     /usr/bin/squeeze version
+    echo 'Installed /usr/bin/squeeze. Try squeeze new my-blog to create an app.'
     if [ ! -f /etc/squeeze/server.nut ]; then
-        printf '%s\n' 'Run sudo squeeze init to configure your sites, then sudo squeeze enable.'
+        echo 'To use the server, run sudo squeeze init and then sudo squeeze enable.'
     else
         echo 'Existing configuration retained. Review it before running sudo squeeze restart.'
     fi

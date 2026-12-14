@@ -64,6 +64,7 @@ def main():
         manifest = module.with_suffix(".squeeze")
         shutil.copyfile(ROOT / "examples/01-basics/quick.nut", module)
         invoke("--help")
+        assert invoke("--version") == invoke("version")
         for args in [("run", module, "--port", "-1"), ("run", module, "--port", "65536"),
                      ("run", module, "--port", "0", "--port", "0"), ("run", module, "--workers", "2"),
                      ("build", manifest), ("serve", module), ("serve", manifest, "--workers", "0"),

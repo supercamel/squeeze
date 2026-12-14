@@ -5,10 +5,12 @@
 ## Install in one command
 
 ~~~sh
-curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
+bash -o pipefail -c 'curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh'
 ~~~
 
 [Read the installer](https://squeeze.ooblerg.xyz/install.sh) before running it. It checks the Ubuntu release, processor architecture and signing key file, then adds a scoped APT source and installs Squeeze. It needs `curl` and administrator privileges. Repeating the command installs the latest published version. A new installation leaves the service disabled.
+
+Run `squeeze --version` to verify the installation. On a standard Noble system the installer refreshes only Squeeze and Ubuntu, so an unrelated repository with a missing signing key won’t block installation. Other repositories keep their cached indexes.
 
 To try it with a local application on port 8081, run `sudo squeeze init` and accept the defaults, then run `sudo squeeze enable`. See the [setup guide](service.md#try-it-on-loopback) to check the result.
 
@@ -33,7 +35,10 @@ Check the signing key against the fingerprint below before trusting the archive.
   sudo install -m 0644 "$key" /etc/apt/keyrings/squeeze.gpg
   echo "deb [signed-by=/etc/apt/keyrings/squeeze.gpg] $repo noble main" |
     sudo tee /etc/apt/sources.list.d/squeeze.list
-  sudo apt update
+  for source in /etc/apt/sources.list.d/squeeze.list /etc/apt/sources.list.d/ubuntu.sources; do
+    [ -s "$source" ] || continue
+    sudo apt-get -o Dir::Etc::sourcelist="$source" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update
+  done
   sudo apt install squeeze
 )
 ~~~

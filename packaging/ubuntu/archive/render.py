@@ -38,7 +38,10 @@ commands = f"""(
   sudo install -m 0644 "$key" /etc/apt/keyrings/squeeze.gpg
   echo "deb [signed-by=/etc/apt/keyrings/squeeze.gpg] $repo noble main" |
     sudo tee /etc/apt/sources.list.d/squeeze.list
-  sudo apt update
+  for source in /etc/apt/sources.list.d/squeeze.list /etc/apt/sources.list.d/ubuntu.sources; do
+    [ -s "$source" ] || continue
+    sudo apt-get -o Dir::Etc::sourcelist="$source" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false -o APT::Update::Error-Mode=any update
+  done
   sudo apt install squeeze
 )"""
 page = Path(__file__).with_name('index.html').read_text()

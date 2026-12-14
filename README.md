@@ -17,7 +17,7 @@ On Ubuntu 24.04 (x86-64 or ARM64), [review the installer](https://squeeze.oobler
 
 ```sh
 # Ubuntu 24.04
-curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
+bash -o pipefail -c 'curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh'
 ```
 
 ```sh

@@ -16,6 +16,7 @@ return function(root,vargv,portable) {
                 "squeeze run [app.nut] [--port N]\n"+
                 "squeeze build [app.nut] [--dependency relative/path ...]\n"
     if (GLib.DIR_SEPARATOR_S=="/") usage+="squeeze package [app.nut --name NAME] [--target linux|windows] [--output DIR] [--version X.Y.Z]\n"
+    if (vargv.len()==1 && vargv[0]=="--version") vargv=["version"]
     if (portable) {
         usage+="squeeze demo [--port N]\nsqueeze version\n"
         if (!vargv.len() || vargv[0]=="demo") {

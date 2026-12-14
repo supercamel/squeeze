@@ -64,8 +64,8 @@ summary{cursor:pointer;font-weight:600}
 <aside><a href="#desktop">Developer CLI for Linux and Windows ↓</a> &nbsp;·&nbsp; <b>Ubuntu Noble</b> &nbsp;·&nbsp; @ARCHES@ &nbsp;·&nbsp; <a href="/apt/dists/noble/InRelease">Signed release</a></aside>
 <section>
 <h2>1. Install Squeeze</h2>
-<p>Run this command on Ubuntu 24.04. It checks the signing key, adds the APT repository and installs Squeeze. You choose when to start the service.</p>
-<pre class="install"><span id="command">curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh</span><button id="copy" hidden aria-live="polite">Copy</button></pre>
+<p>Run this command on Ubuntu 24.04. It checks the signing key, adds the APT repository and installs Squeeze. Run <code>squeeze --version</code> to check the installation. You choose when to start the service.</p>
+<pre class="install"><span id="command">bash -o pipefail -c 'curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh'</span><button id="copy" hidden aria-live="polite">Copy</button></pre>
 <a href="/install.sh">Read the installer</a>
 <details><summary>Install manually</summary>
 <p>Use a terminal with <code>curl</code> and <code>gpg</code> installed. This checks the <a href="/apt/squeeze-archive-keyring.gpg">signing key</a> before adding it to APT. Compare the fingerprint with <a href="https://github.com/supercamel/squeeze/blob/main/packaging/ubuntu/archive/key.fingerprint">the project’s copy</a>.</p>
