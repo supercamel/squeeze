@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ffdfaa"/><stop offset=".36" stop-color="#ffab74"/><stop offset=".58" stop-color="#fe8054"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#ffcf87"/><stop offset=".74" stop-color="#f47d56"/>
+    </linearGradient>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".42" numOctaves="3" stitchTiles="stitch"/>
+    </filter>
+    <path id="fir" d="M0 0l-6 21 3-1-8 16 5-2-9 16 7-2-12 19 9-3-14 21 13-4-16 23 14-5-18 25 14-4-17 23 31-6v23h8v-23l31 6-17-23 13 4-17-24 14 4-16-23 13 4-14-21 9 3-12-19 7 2-9-16 5 2-8-16 3 1Z"/>
+    <g id="grove">
+      <use xlink:href="#fir" transform="translate(0 35) scale(.7)"/>
+      <use xlink:href="#fir" x="36"/>
+      <use xlink:href="#fir" transform="translate(65 60) scale(.6)"/>
+      <use xlink:href="#fir" transform="translate(88 20) scale(.85)"/>
+      <use xlink:href="#fir" transform="translate(119 50) scale(.75)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h800v1000H0z"/>
+  <circle cx="536" cy="315" r="104" fill="#fff0bd"/>
+  <path fill="#ffe5ac" d="M0 218l132-1 19 5 73 3 80 6H0zm358 64 61-6 24 1 8 3 85 7H334zm442-99-144 12 72 3h72z"/>
+  <path transform="translate(58 24)" fill="none" stroke="#263f39" stroke-width="3.5" d="M261 271q12-2 21 6 4-13 17-15m-65 29q9-2 15 3 3-8 11-10m62-32q7-2 12 3 2-7 10-8"/>
+  <path fill="#da6c4c" d="M0 408l130-61 45 18 97-41 39 24 28-6 77 52 58-17 18 6 92-42 25-25 17 4 32-36 42 34 100-58v330H0z"/>
+  <path fill="#ad5142" d="M0 371l57-9 136 62 74-29 37 10 57-15 120 49 59-13 54-51 33-8 54-28 119-81v367H0z"/>
+  <path fill="#743f3b" d="M0 278l66 38 52 7 29 24 42 21 32 30 42 14 100 59 68 16 81 55H0z"/>
+  <path fill="#fd9761" d="m67 316 51 7 29 24 42 21 32 30-59-27 4 7-42-24-21-21z"/>
+  <path fill="#52403b" d="M800 329l-78 29-37 33-46 6-59 39-53 5-89 43-75 15-81 47 518 6z"/>
+  <path fill="#284a44" d="M0 386q66 13 136 71l100 18 98 37 96 25 75 16H0z"/>
+  <path fill="#153e39" d="M800 425l-112 28-95 54-85 15-99 30h391z"/>
+  <path fill="url(#water)" d="M0 548h800v315H0z"/>
+  <path fill="#ffebad" d="M471 552h115l-62 3 34 4-72 1 33 4-79 1 96 6 75 2-59 4-55 2 79 5-123 1 50 6 64 4-98 1 82 9-120-6 41-3-55-6 48-1-51-12 52-2-47-4 37-3-35-9 60-4zm-149 54 78 1-23 3zm198 7 114 3-96 2 59 5-85-1 12-5-72-3zm-51 23 54 2-107 4z"/>
+  <path fill="#e86b46" d="m89 582 266 4-64 3 37 3-206-3zm566 7 145-2v23l-195-4 74-5-81-5 102-1zm-373 44 131-1-60 6 27 2-101-1z"/>
+  <g fill="#123c36">
+    <use xlink:href="#grove" transform="translate(8 443) scale(.74)"/>
+    <use xlink:href="#grove" transform="translate(90 488) scale(.56)"/>
+    <use xlink:href="#grove" transform="translate(159 521) scale(.32)"/>
+    <use xlink:href="#grove" transform="translate(199 539) scale(.22)"/>
+    <use xlink:href="#grove" transform="translate(234 543) scale(.2)"/>
+    <path d="M0 498q178 73 296 70l81 7H0z"/>
+    <use xlink:href="#grove" transform="translate(710 439) scale(.85)"/>
+    <use xlink:href="#grove" transform="translate(640 503) scale(.42)"/>
+    <use xlink:href="#grove" transform="translate(592 528) scale(.25)"/>
+    <path d="M800 509q-145 49-204 51l-45 6 249 11z"/>
+  </g>
+  <g fill="#174a40">
+    <use xlink:href="#grove" transform="translate(520 594) scale(.48)"/>
+    <use xlink:href="#grove" transform="translate(605 485) scale(1.18)"/>
+    <use xlink:href="#grove" transform="translate(740 378) scale(1.6)"/>
+    <path d="M800 564 666 626l-128 32-94 40-97 20v86h453z"/>
+  </g>
+  <g fill="#0e322e">
+    <use xlink:href="#grove" transform="translate(20 359) scale(2.35)"/>
+    <use xlink:href="#grove" transform="translate(235 576) scale(1.15)"/>
+    <use xlink:href="#grove" transform="translate(363 650) scale(.8)"/>
+    <use xlink:href="#grove" transform="translate(646 521) scale(1.48)"/>
+    <path d="M0 550q238 179 400 182l87 11 115-29 198-61v347H0z"/>
+  </g>
+  <path fill="#fff" opacity=".16" filter="url(#grain)" d="M0 0h800v1000H0z"/>
+</svg>

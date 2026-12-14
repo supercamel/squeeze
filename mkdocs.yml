@@ -64,6 +64,10 @@ nav:
       - Operating limits: reference/limits.md
       - Rate limits: reference/rates.md
   - Deployment:
+      - Ubuntu HTTPS service: deploy/service.md
+      - Install with APT: deploy/apt.md
+      - Operations and Apache migration: deploy/operations.md
+      - Reverse proxy by subdomain: deploy/proxy.md
       - HTTPS and protocols: deploy/tls.md
       - Workers and applications: deploy/workers.md
       - Production profile: deploy/production.md

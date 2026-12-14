@@ -1,0 +1,55 @@
+#!/bin/bash
+# The web host follows one public branch, with no signing or push credentials.
+set -euo pipefail
+umask 022
+export LC_ALL=C GIT_TERMINAL_PROMPT=0
+base=$(cd "$(dirname "$0")" && pwd)
+fingerprint=$(cat "$base/key.fingerprint")
+state=${STATE_DIRECTORY:-/var/lib/squeeze-archive}
+root=/srv/squeeze-archive
+url=https://github.com/supercamel/squeeze.git
+exec 9>"$state/pull.lock"
+flock -n 9 || exit 0
+export GNUPGHOME=$state/gnupg
+mkdir -m 700 -p "$GNUPGHOME"
+gpg --batch --quiet --import "$base/archive.gpg"
+if [[ ! -d $state/archive.git ]]; then git init --bare -q "$state/archive.git"; fi
+cd "$state/archive.git"
+git fetch --quiet --no-tags "$url" refs/heads/apt-noble
+revision=$(git rev-parse 'FETCH_HEAD^{commit}')
+git verify-commit --raw "$revision" 2>&1 | grep -F "[GNUPG:] VALIDSIG $fingerprint " >/dev/null
+old=$(readlink "$root/current" || true)
+if [[ $old == "releases/$revision" ]]; then echo "Current $revision"; exit 0; fi
+if [[ $old ]]; then
+    [[ $old =~ ^releases/[a-f0-9]{40}$ ]]
+    git merge-base --is-ancestor "${old#releases/}" "$revision"
+fi
+# Only regular files from a signed snapshot can become public.
+git ls-tree -r "$revision" | awk '$1!="100644" || $2!="blob"{bad=1} END{exit bad}'
+stage=$(mktemp -d "$root/releases/.stage.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+git archive "$revision" | tar -C "$stage" --no-same-owner -xf -
+cmp "$base/archive.gpg" "$stage/apt/squeeze-archive-keyring.gpg"
+suite=$stage/apt/dists/noble
+gpgv --keyring "$base/archive.gpg" "$suite/InRelease"
+gpgv --keyring "$base/archive.gpg" "$suite/Release.gpg" "$suite/Release"
+read -r version commit < "$stage/release.txt"
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $commit =~ ^[a-f0-9]{40}$ ]]
+[[ -s $stage/index.html ]]
+for arch in amd64 arm64; do
+    index=$suite/main/binary-$arch/Packages
+    deb=pool/main/s/squeeze/squeeze_${version}_$arch.deb
+    grep -Fx "Filename: $deb" "$index" >/dev/null
+    hash=$(sha256sum "$stage/apt/$deb" | cut -d' ' -f1)
+    grep -Fx "SHA256: $hash" "$index" >/dev/null
+    gzip -cd "$index.gz" | cmp "$index" -
+done
+"$base/smoke.sh" "$stage/apt/pool/main/s/squeeze/squeeze_${version}_amd64.deb"
+chmod 755 "$stage"
+if [[ ! -e $root/releases/$revision ]]; then
+    mv -T "$stage" "$root/releases/$revision"
+fi
+git update-ref refs/heads/verified "$revision"
+ln -s "releases/$revision" "$root/.next-$$"
+mv -Tf "$root/.next-$$" "$root/current"
+echo "Active Squeeze $version ($revision)"

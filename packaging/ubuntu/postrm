@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+if [ "$1" = purge ]; then deb-systemd-helper purge squeeze-acme.timer squeeze.service; fi
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi

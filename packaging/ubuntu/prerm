@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    deb-systemd-invoke stop squeeze-acme-prepare.service squeeze-acme.timer squeeze-acme.service squeeze.service
+    deb-systemd-helper disable squeeze-acme.timer squeeze.service
+fi

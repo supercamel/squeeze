@@ -20,6 +20,8 @@ def main():
     protocols.add_argument("--http2", action="store_true")
     protocols.add_argument("--http3", action="store_true")
     parser.add_argument("--workers", action="store_true", help="require the optional shared listener backend")
+    parser.add_argument("--proxy", action="store_true", help="test the GIO reverse proxy")
+    parser.add_argument("--service", action="store_true", help="test the Linux service and site builder")
     parser.add_argument("--sandbox", choices=("read-only", "preloaded"), help="require the Linux syscall sandbox")
     args = parser.parse_args()
     windows = os.name == "nt"
@@ -38,6 +40,11 @@ def main():
             run("sqgi", str(script.relative_to(ROOT)))
     run(sys.executable, "tests/integration.py")
     run(sys.executable, "tests/examples.py")
+    if args.service:
+        run(sys.executable, "tests/service.py")
+        run(sys.executable, "tests/acme.py")
+    if args.proxy or args.service:
+        run(sys.executable, "tests/proxy.py", *(["--http2"] if args.http2 or args.http3 else []))
     linux = sys.platform.startswith("linux")
     managed = linux and (build / "SqGuard-1.0.typelib").is_file() and shutil.which("prlimit")
     run(sys.executable, "tests/cli.py", *(["--managed"] if managed else []))

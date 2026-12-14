@@ -739,6 +739,7 @@ The runner alternates the order of the two versions and reports median throughpu
 | Streaming | Known-length and open-ended producers stream with backpressure across HTTP versions. All request bodies are buffered. |
 | HTTP syntax | Conservative subset. Rejects non-ASCII fields, ambiguous framing, most duplicate fields, trailers, chunk extensions, encoded path separators and dot segments. No forward proxy or CONNECT tunnels. |
 | TLS | One certificate per listener. No automatic renewal, SNI certificate selection, hot reload or client-certificate policy. |
+| Reverse proxy | [HTTPS virtual hosts](docs/deploy/proxy.md) with separate loopback HTTP backends over GIO TCP sockets. No WebSocket proxying. |
 | Applications | One SQGI VM and GLib loop per process. Optional Linux and Windows TCP worker supervisor. No built-in session store or multipart parser. |
 
 See [operating limits](LIMITS.md) before choosing deployment settings.

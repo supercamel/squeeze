@@ -9,6 +9,7 @@ Build an HTTP API, serve a browser app or add a local endpoint to a GTK window i
 
 | Goal | Entry point | Who runs the loop? |
 |---|---|---|
+| [Route several HTTPS sites](deploy/service.md) | `/etc/squeeze/server.nut` | systemd manages Squeeze |
 | [Run a web service](start/tutorial.md) | `squeeze run site.nut` | Squeeze starts the server and calls your routes |
 | [Embed HTTP in an app](start/embed.md) | `import("squeeze.nut")` and `server.listen(0)` | Your GLib or GTK app keeps running |
 
@@ -27,6 +28,7 @@ Run `squeeze run site.nut` and open [127.0.0.1:8080](http://127.0.0.1:8080/). Fr
 | Send updates to a browser | [WebSockets](guides/websockets.md) or [streaming responses](guides/files.md#stream-a-response) |
 | Understand an API call | [API index](reference/api.md), [Servers](reference/servers.md), [routes](reference/routes.md), [requests and responses](reference/messages.md) |
 | Restrict who can read a record | [Authorization](guides/access.md) and [field projection](reference/json.md) |
+| Put several services behind one HTTPS listener | [Reverse proxy by subdomain](deploy/proxy.md) |
 | Operate a service | [Production profile](../PRODUCTION.md), [worker pools](deploy/workers.md) and [operating limits](../LIMITS.md) |
 | Explain a rejected request | [Troubleshooting](deploy/troubleshooting.md) and [monitoring](deploy/monitoring.md) |
 

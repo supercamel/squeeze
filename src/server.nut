@@ -162,6 +162,9 @@ return function(S) {
         server=null
         bytes=0
         buffered=0
+        // Close a prepared stream even if admission or response headers
+        // fail before its producer starts. Applies to HTTP/1 and HTTP/2.
+        pendingStream=null
         owners=1
         ip=null
         constructor(owner,peer=null) {server=owner;ip=peer}
@@ -198,6 +201,7 @@ return function(S) {
         function release() {
             if (!owners) throw "body already released"
             if (owners==1) {
+                if (pendingStream) {pendingStream.abort();pendingStream=null}
                 output(0)
                 if (ip!=null && bytes && (server.uploads[ip]-=bytes)==0) delete server.uploads[ip]
                 server.requestBytes-=bytes
@@ -385,11 +389,12 @@ return function(S) {
             defaultSecurity=!options.len()
             return this
         }
+        function inspectBrowser(req) {return browser.inspect(req)}
         function admit(req,ip,listenerHosts=null) {
             req.peerIp<-ip
             rates.request(ip,req,matchPath)
             checkHost(req,listenerHosts)
-            local plan=browser.inspect(req)
+            local plan=inspectBrowser(req)
             plan.handshake<-null
             plan.recheck<-null
             if (req.upgrade && req.path in sockets) {
@@ -534,6 +539,13 @@ return function(S) {
             --handlers
             if (ip!=null && --handlerPeers[ip]==0) delete handlerPeers[ip]
         }
+        function reserveSocket(ip) {
+            if (sessions>=limits.webSockets) S.fail(503)
+            if (ip in wsPeers && wsPeers[ip]>=limits.webSocketsPerIp) S.fail(429)
+            if (!(ip in wsPeers)) wsPeers[ip]<-0
+            ++wsPeers[ip]
+            ++sessions
+        }
         function releaseSocket(ip) {
             --sessions
             if (--wsPeers[ip]==0) delete wsPeers[ip]
@@ -627,11 +639,7 @@ return function(S) {
                 local head=plan.handshake
                 if (!head) S.fail()
                 local ip=conn.peer
-                if (sessions>=limits.webSockets) S.fail(503)
-                if (ip in wsPeers && wsPeers[ip]>=limits.webSocketsPerIp) S.fail(429)
-                if (!(ip in wsPeers)) wsPeers[ip]<-0
-                ++wsPeers[ip]
-                ++sessions
+                reserveSocket(ip)
                 try {
                     conn.committed=true
                     conn.arm(limits.writeMs)
@@ -660,8 +668,9 @@ return function(S) {
         }
         async function serve(conn,cert) {
             if (cert) {
-                conn.altSvc=cert.altSvc
                 conn.arm(limits.handshakeMs)
+                if ("select" in cert) cert=await cert.select(conn)
+                conn.altSvc=cert.altSvc
                 conn.attach(Gio.TlsServerConnection.new(conn.raw,cert.pem))
                 conn.io.set_advertised_protocols(cert.h2?["h2","http/1.1"]:["http/1.1"])
                 await conn.control(conn.io.handshake_async(0))

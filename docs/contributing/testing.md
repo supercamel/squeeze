@@ -15,6 +15,8 @@ The first three commands are focused checks. The last runs the unit suites, inte
 
 | Area | Additional check | Requirements |
 |---|---|---|
+| [Ubuntu service](../deploy/service.md) | `make service` then `python3 tests/run.py --service --http2 --workers` | Linux, SQGI development files, OpenSSL, SqGuard, SqMux and the HTTP/2 clients |
+| [Reverse proxy](../deploy/proxy.md) | `python3 tests/run.py --proxy` | GIO TCP sockets and TLS. Add `--http2` to exercise concurrent subdomains over one connection |
 | Browser policy | `python3 tests/browser.py` | Chromium, optionally located via `CHROMIUM` |
 | GTK4 embedding | `python3 tests/gtk4.py` | Desktop GTK4 and a [graphical display](../guides/gtk.md) |
 | Worker pool | `python3 tests/run.py --workers` | Linux util-linux or Windows SqWin |
@@ -23,6 +25,10 @@ The first three commands are focused checks. The last runs the unit suites, inte
 | Native checks | `./tests/native.sh --sanitize` | Linux compiler, sanitizer runtime and native dependencies |
 
 Use the [regression index](../../SECURITY-REGRESSIONS.md) to find a test for a specific invariant. Add a small deterministic case to the relevant unit suite, then exercise the public behavior through the appropriate client.
+
+## Disposable Ubuntu VM
+
+On a clean Ubuntu 24.04 QEMU guest, install the package, use `sudo squeeze init --non-interactive` and configure the [disposable test certificate](../deploy/service.md#install-and-try-two-sites). Leave the generated script unchanged. Enable the service and keep ports 8081 and 8082 free. Run `sudo python3 tests/ubuntu-service.py --disposable-vm` in that guest before and after reboot. This test temporarily replaces the example script and rotates test certificates. It reports the boot ID, checks both names on 443, adds a third during an active request, verifies a rejected reload and tests backend diagnostics. Keep it off production machines.
 
 ## Protocol tests
 
@@ -65,3 +71,19 @@ The runner alternates versions and reports medians after warmup. It defaults to 
 Run `python tests/installed.py PREFIX` against an installation containing both SQGI and Squeeze. Use the directory containing `bin` and `share` as `PREFIX`. The test copies the packaged examples to a temporary folder, exercises the launcher, verifies the build digest and checks that the embedded timer keeps running while serving requests.
 
 On Windows add `--package` to build a distribution from the current Ooblerg catalog and run it with the installed interpreter removed from PATH. The **Installed Windows package** workflow runs this check against the published catalog on demand.
+
+### Certificate automation and APT
+
+Run `tests/apt.sh build/squeeze_$(cat VERSION)_$(dpkg --print-architecture).deb` to test the [local archive](../deploy/apt.md) without configuring a system source.
+
+In the same disposable guest with an unmodified example and no ACME state, run `sudo bash tests/ubuntu-acme.sh --disposable-vm`. The test temporarily replaces the certificate job through a systemd override. A local issuer creates test certificates and fetches staged HTTP-01 proofs over loopback. The script checks redirects and rotation and restores the original example. It never needs public DNS or a CA account.
+
+### HTTPS endurance test
+
+On Linux, after building the service, run
+
+~~~sh
+python3 tools/service-soak.py --seconds 1800 --clients 4 --rate 40 --reload 30 >soak.jsonl
+~~~
+
+The harness creates two temporary loopback origins, a TLS listener and a test certificate. It checks every response against its intended hostname, reuses connections and alternates successful and deliberately invalid reloads. JSON lines record resident memory and file descriptors every five seconds, followed by throughput, latency percentiles, failures and exit status. The run fails on mismatched replies, an unexpected reload result, an unclean stop or less than 90% of the chosen rate. Use `--burst` to start clients together and exercise admission limits. More than four simultaneous handshakes or response producers from one IP can trigger refusals, which the test counts as errors. Use `--cli /usr/bin/squeeze` to test an installed package. Compare runs under similar load. Measure deployment capacity separately with representative traffic.

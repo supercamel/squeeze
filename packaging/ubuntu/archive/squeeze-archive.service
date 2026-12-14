@@ -1,0 +1,30 @@
+[Unit]
+Description=Verify and activate signed Squeeze APT snapshots
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=squeeze-archive
+Group=squeeze-archive
+StateDirectory=squeeze-archive
+StateDirectoryMode=0700
+ExecStart=/usr/local/lib/squeeze-archive/pull
+TimeoutStartSec=5min
+Nice=15
+MemoryMax=256M
+CPUQuota=40%
+UMask=0022
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/squeeze-archive
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0

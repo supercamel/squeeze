@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+"""Opt-in HTTP and DNS issuance. Only this job can access Certbot and DNS credentials."""
+import fcntl
+import grp
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+OWNER = 0
+STATE = Path("/var/lib/squeeze-acme")
+ETC = Path("/etc/squeeze")
+USER = ["/usr/sbin/runuser", "-u", "squeeze", "--", "/usr/bin/squeeze"]
+SYSTEMCTL = "/usr/bin/systemctl"
+WEBROOT = Path("/run/squeeze-http01")
+
+
+def request(host, options):
+    # The evaluator and service run as an unprivileged account. Independently
+    # validate every argument before passing it to a privileged program.
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", host) or ".." in host:
+        raise ValueError("invalid certificate name")
+    email = options["email"]
+    if not re.fullmatch(r"[A-Za-z0-9_+.][A-Za-z0-9_+.-]*@[A-Za-z0-9.-]{1,253}", email):
+        raise ValueError("invalid ACME email")
+    mask = 0o077
+    if options.get("challenge") == "http":
+        # On first boot Certbot owns port 80. Once Squeeze is running,
+        # serve the public proof through its existing redirect listener.
+        active = subprocess.run([SYSTEMCTL, "is-active", "--quiet", "squeeze.service"]).returncode == 0
+        redirect = None
+        if active:
+            redirect = json.loads(subprocess.check_output([*USER, "config", "--live"]))["redirect"]
+        if redirect == 80:
+            plugin = ["--webroot", "--webroot-path", WEBROOT]
+            mask = 0o022  # The service user must be able to read public proofs.
+        else:
+            plugin = ["--standalone"]
+        plugin.extend(["--preferred-challenges", "http"])
+    else:
+        dns = options["dns"]
+        if dns not in ("cloudflare", "rfc2136"):
+            raise ValueError("invalid DNS authenticator")
+        token = ETC / f"dns-{dns}.ini"
+        info = token.lstat()
+        if not token.is_file() or token.is_symlink() or info.st_uid or info.st_mode & 0o077:
+            raise ValueError(f"expected a root-only credentials file at {token}")
+        plugin = [f"--dns-{dns}", f"--dns-{dns}-credentials", token]
+    subprocess.run(["/usr/bin/certbot", "certonly", "--non-interactive", "--agree-tos",
+                    "--keep-until-expiring", "--email", email, "--cert-name", host, "-d", host,
+                    "--config-dir", STATE / "config", "--work-dir", STATE / "work",
+                    "--logs-dir", STATE / "logs", *plugin],
+                   check=True, umask=mask)
+    return STATE / "config/live" / host
+
+
+def publish(entries, gid, reload=True):
+    # Switch each pair together. Restore all previous links if any site or
+    # worker fails validation, including when the running daemon rejects it.
+    changes = []
+    try:
+        for host, src in entries:
+            base = ETC / "tls" / host
+            base.mkdir(mode=0o755, parents=True, exist_ok=True)
+            for folder in (base.parent, base):
+                if folder.is_symlink() or folder.stat().st_uid != OWNER:
+                    raise ValueError("unsafe certificate directory")
+                folder.chmod(0o755)
+            current = base / "current"
+            previous = current.readlink() if current.is_symlink() else None
+            files = ("fullchain.pem", "privkey.pem")
+            if previous and all((current / name).read_bytes() == (src / name).read_bytes() for name in files):
+                continue
+            stage = Path(tempfile.mkdtemp(dir=base, prefix="cert-"))
+            os.chown(stage, 0, gid)
+            stage.chmod(0o750)
+            for name in files:
+                path = stage / name
+                shutil.copyfile(src / name, path)
+                os.chown(path, 0, gid)
+                path.chmod(0o640)
+            link = base / (stage.name + ".next")
+            link.symlink_to(stage.name)
+            link.replace(current)
+            changes.append((current, previous, stage))
+        if changes:
+            subprocess.run([*USER, "check"], check=True)
+            if reload and subprocess.run([SYSTEMCTL, "is-active", "--quiet", "squeeze.service"]).returncode == 0:
+                subprocess.run([SYSTEMCTL, "reload", "squeeze.service"], check=True)
+    except Exception:
+        for current, previous, stage in reversed(changes):
+            if previous:
+                link = stage.parent / (stage.name + ".old")
+                link.symlink_to(previous)
+                link.replace(current)
+            else:
+                current.unlink()
+            shutil.rmtree(stage)
+        raise
+
+
+def main():
+    with (STATE / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        plan = json.loads(subprocess.check_output([*USER, "config", "--dump"]))
+        prepare = "--prepare-only" in sys.argv
+        if not prepare and subprocess.run([SYSTEMCTL, "is-active", "--quiet", "squeeze.service"]).returncode == 0:
+            active = json.loads(subprocess.check_output([*USER, "config", "--live"]))
+            if plan != active:
+                raise ValueError("Pending configuration changes. Reload or restore the script before renewal.")
+        entries = [(host, request(host, opts)) for host, opts in plan["acme"].items()]
+        publish(entries, grp.getgrnam("squeeze").gr_gid, not prepare)
+
+
+if __name__ == "__main__":
+    main()

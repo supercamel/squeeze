@@ -75,6 +75,37 @@ def main():
         invoke("build", module)
         shutil.copyfile(ROOT / "examples/01-basics/quick.nut", module)
         invoke("build", module)
+        # Dynamically registered exports are valid even when the checker
+        # cannot infer the full contents of the imported module.
+        if shutil.which("sqgicheck") and os.name != "nt":
+            module.write_text('local S=import("' + (ROOT / "squeeze.nut").as_posix() +
+                              '")\nlocal proxy=S.ReverseProxy()\nthrow "never execute"')
+            invoke("build", module)
+            shutil.copyfile(ROOT / "examples/01-basics/quick.nut", module)
+            invoke("build", module)
+        good = manifest.read_bytes()
+        module.write_text("return function(", encoding="utf-8")
+        invoke("build", module, ok=False)
+        assert manifest.read_bytes() == good
+        if shutil.which("sqgicheck"):
+            module.write_text('local Gio=import("Gio")\nGio.File.new_for_path("x").get_paht()',
+                              encoding="utf-8")
+            assert b"SQGI" in invoke("build", module, ok=False)
+            assert manifest.read_bytes() == good
+        shutil.copyfile(ROOT / "examples/01-basics/quick.nut", module)
+        dep = module.parent / "helper.nut"
+        dep.write_text('throw "must never import during build"', encoding="utf-8")
+        invoke("build", module, "--dependency", "../helper.nut", ok=False)
+        invoke("build", module, "--dependency", dep.name)
+        pins = json.loads(manifest.read_bytes())
+        assert pins["version"] == 2
+        assert pins["dependencies"] == {dep.name: hashlib.sha256(dep.read_bytes()).hexdigest()}
+        dep.write_text("return function(", encoding="utf-8")
+        invoke("build", module, "--dependency", dep.name, ok=False)
+        assert json.loads(manifest.read_bytes()) == pins
+        if "--managed" in sys.argv:
+            assert b"integrity mismatch" in invoke("serve", manifest, ok=False)
+        invoke("build", module)
         pin = json.loads(manifest.read_bytes())
         assert pin == {"version": 1, "sha256": hashlib.sha256(module.read_bytes()).hexdigest()}
         for data in [b"{}", b"[" + b" " * 4096 + b"]", b'{"version":1,"version":1}',

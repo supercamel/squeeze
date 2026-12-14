@@ -38,7 +38,8 @@ check-deps:
 test:
 	./tests/run.sh
 clean:
-	$(RM) $(BUILD)/libsqguard.so $(BUILD)/test-guard $(BUILD)/SqGuard-1.0.gir $(BUILD)/SqGuard-1.0.typelib
+	$(RM) $(BUILD)/libsqfront.so $(BUILD)/SqFront-1.0.gir $(BUILD)/SqFront-1.0.typelib
+	$(RM) $(BUILD)/squeeze-config $(BUILD)/libsqguard.so $(BUILD)/test-guard $(BUILD)/SqGuard-1.0.gir $(BUILD)/SqGuard-1.0.typelib
 	$(RM) $(WIN_BUILD)/host/config $(WIN_BUILD)/host/libsqmux.so $(WIN_BUILD)/host/SqMux-1.0.gir
 	$(RM) $(WIN_BUILD)/quiche.dll $(WIN_BUILD)/libsqwin.dll $(WIN_BUILD)/libsqmux.dll $(WIN_BUILD)/SqWin-1.0.gir $(WIN_BUILD)/SqWin-1.0.typelib $(WIN_BUILD)/SqMux-1.0.gir $(WIN_BUILD)/SqMux-1.0.typelib
 	$(RM) $(BUILD)/config $(BUILD)/libsqmux.so $(BUILD)/libquiche.so.0 \
@@ -107,3 +108,19 @@ check-guard: guard $(BUILD)/test-guard
 	for mode in read-only preloaded; do $(BUILD)/test-guard "$$mode" "$$tmp"; done
 $(BUILD)/test-guard: tests/guard.cpp $(BUILD)/libsqguard.so
 	$(CXX) -std=c++17 -Wall -Wextra -Werror $(HARDEN) -o $@ $< -pthread -L$(BUILD) -lsqguard -Wl,-rpath,'$$ORIGIN' $$(pkg-config --cflags --libs glib-2.0)
+
+# Linux service configuration is evaluated outside the listening process.
+.PHONY: service
+service: all guard $(BUILD)/SqFront-1.0.typelib $(BUILD)/squeeze-config
+$(BUILD)/squeeze-config: native/config.cpp Makefile
+	mkdir -p $(BUILD)
+	$(CXX) -std=c++17 -Wall -Wextra $(HARDEN) $(CXXFLAGS) -Wl,-rpath,'$$ORIGIN' -o $@ $< $$(pkg-config --cflags --libs sqgi)
+
+$(BUILD)/libsqfront.so: native/front.cpp native/sq-front.h Makefile
+	mkdir -p $(BUILD)
+	$(CXX) -std=c++17 -shared -fPIC -Wall -Wextra -Werror $(HARDEN) $(CXXFLAGS) -o $@ $< $$(pkg-config --cflags --libs gio-2.0 openssl)
+$(BUILD)/SqFront-1.0.gir: native/sq-front.h Makefile
+	mkdir -p $(BUILD)
+	$(GI_SCANNER) --header-only --warn-all --warn-error --namespace=SqFront --nsversion=1.0 --identifier-prefix=SqFront --symbol-prefix=sq_front --include=Gio-2.0 --pkg=gio-2.0 --output=$@ $<
+$(BUILD)/SqFront-1.0.typelib: $(BUILD)/SqFront-1.0.gir $(BUILD)/libsqfront.so
+	g-ir-compiler --shared-library=libsqfront.so $< -o $@

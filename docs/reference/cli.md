@@ -7,11 +7,27 @@ From a checkout call `./tools/squeeze` on Linux or `.\tools\squeeze.cmd` on Wind
 ~~~text
 squeeze --help
 squeeze run app.nut [--port N]
-squeeze build app.nut
+squeeze build app.nut [--dependency relative/path ...]
 squeeze serve app.squeeze [--port N] [--workers N]
 ~~~
 
 Both launch modes bind to `127.0.0.1`. The default port is 8080. Use `--port 0` for a free port. Read the actual URL from stdout. Each option takes a decimal integer and can occur only once.
+
+## Ubuntu service commands
+
+~~~text
+squeeze init [--interactive|--non-interactive] [--config server.nut]
+squeeze check|doctor|start [--config server.nut]
+squeeze sites [--pending] [--config server.nut]
+squeeze config --dump|--diff [--config server.nut]
+squeeze config --live
+squeeze enable|disable|reload|restart|status|version
+squeeze logs [-n LINES] [-f]
+~~~
+
+The default script is `/etc/squeeze/server.nut`. Use `start` to run in the foreground and `sudo squeeze enable` for the installed systemd service. A custom script path selects the pending configuration. The live view always represents the managed service.
+
+For the Ubuntu service, see [installation and configuration](../deploy/service.md) and the [service commands](../deploy/operations.md#inspect-the-running-service).
 
 ## Run a module
 
@@ -37,12 +53,14 @@ Review a single-file module, then build and serve it. The example assumes [manag
 ./tools/squeeze serve site.squeeze --workers 2 --port 8080
 ~~~
 
-`build` hashes the source bytes without executing the application. It writes or replaces the adjacent `site.squeeze` file with a JSON object containing `version=1` and a lowercase SHA-256 digest. Syntax and startup checks happen when the application loads.
+`build` checks the source with `sqgicheck` without executing the application. It checks each declared Squirrel source independently because the library registers its exports dynamically. Older toolchains without the checker print a warning and perform a syntax check. A failed check leaves the last good manifest intact.
+
+For a single script the sidecar contains `version=1` and a lowercase SHA-256 digest. Add `--dependency lib/helpers.nut` once per extra file to create a version 2 manifest. Use paths relative to the application directory, with forward slashes. List up to 32 files within the 4 KiB sidecar limit. The build verifies that the source and dependencies still match their original digests after analysis.
 
 `serve` derives `site.nut` from the manifest filename. Keep the two files together. The supervisor checks the digest before binding. Each worker verifies it again before loading the module. A change to line endings also changes the digest. Review changes and rebuild deliberately.
 
 !!! warning "Protect both files"
-    The manifest is a checksum for one script. It carries no signature and cannot detect someone replacing both files. Keep deployment paths trusted. Use the full [application specification](../deploy/workers.md#application-options) to pin additional dependencies.
+    The manifest carries no signature. Keep deployment paths trusted and declare every dependency you want checked. Dynamic imports are not discovered automatically.
 
 The default is two workers. The option parser accepts 1–64, but each aggregate resource budget must supply at least one unit per worker. The default producer budget limits this CLI to 16. The CLI sets the pool memory allowance to the greater of 1,024 MiB and 512 MiB times the worker count. Inherited operating system limits may be lower.
 

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Switchback</title>
+  <link rel="icon" href="/ridge.svg">
+  <link rel="stylesheet" href="/blog.css">
+  <script defer src="/blog.js"></script>
+</head>
+<body>
+  <header class="cover">
+    <div class="brand">
+      <svg viewBox="0 0 48 30" aria-hidden="true">
+        <path d="M2 26 17 4l15 22H2Zm21-14 6-8 16 22H33M13 26l7-10"/>
+      </svg>
+      Switchback
+    </div>
+    <div class="caption">
+      <span class="label">Field journal &nbsp; / &nbsp; No. 03</span>
+      <p>Letters from<br>the high country.</p>
+    </div>
+  </header>
+  <main>
+    <form method="post" action="/login">
+      <h1>Welcome back</h1>
+      <p class="intro">Sign in to read the members’ trail journal.</p>
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" maxlength="64" required>
+      <label for="password">Password</label>
+      <div class="password">
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button type="button" id="reveal" aria-controls="password">Show</button>
+      </div>
+      <button class="primary">Sign in <span aria-hidden="true">→</span></button>
+      <p id="status" role="alert"></p>
+      <aside>
+        <div>
+          <strong>Demo account</strong>
+          <div class="credentials"><code id="user">reader</code> / <code id="pass">trailhead</code></div>
+        </div>
+        <button id="fill" type="button">Fill in details</button>
+      </aside>
+      <noscript>Turn on JavaScript to sign in with the demo account.</noscript>
+    </form>
+  </main>
+</body>
+</html>

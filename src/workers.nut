@@ -109,6 +109,10 @@ return function(S) {
         }
         local bound=inetBound(socket)
         local config=tls==null?null:app.tlsConfig(tls)
+        // Register the signal callbacks before lockdown so libffi can
+        // prepare its closure pool under systemd MemoryDenyWriteExecute.
+        if (!windows) foreach (sig in [2,15])
+            GLib.unix_signal_add(0,sig,function(){app.stop();return true})
         if (setup) {
             if (policy!=null) S.lockdown(policy)
             // Windows receive() installed a one-process job and workerSetup
@@ -137,8 +141,6 @@ return function(S) {
             return true
         }
         input.read_bytes_async(1,0).then(function(_) {app.stop()},function(_) {app.stop()})
-        if (!windows) foreach (sig in [2,15])
-            GLib.unix_signal_add(0,sig,function(){app.stop();return true})
         if (policy!=null) S.lockdown(policy)
         if (beat()) sqgi.timeout_add(200,beat)
         app.run()
@@ -190,7 +192,7 @@ return function(S) {
         } else {
             env.extend(["PATH=/usr/bin:/bin","MALLOC_ARENA_MAX=2","LC_ALL=C.UTF-8"])
         }
-        foreach (key in ["GIO_USE_TLS","SQUEEZE_TLS"]) {
+        foreach (key in ["GIO_USE_TLS","SQUEEZE_TLS","SQGI_APP_SHARE"]) {
             local value=GLib.getenv(key)
             if (value) env.append(key+"="+value)
         }

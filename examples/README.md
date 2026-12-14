@@ -1,6 +1,6 @@
 # Learn Squeeze by building small apps
 
-Start with [Hello world](01-basics/hello.nut) for a single route, [the task API](03-apps/tasks.nut) for a JSON service, [the juice bar poll](03-apps/poll/server.nut) for a browser app, or [the GTK4 counter](#gtk4-desktop-counter) to embed HTTP in a desktop app.
+Start with [Hello world](01-basics/hello.nut) for a single route, [the task API](03-apps/tasks.nut) for a JSON service, [the juice bar poll](03-apps/poll/server.nut) for a browser app, [Switchback](#switchback-members-only-blog) for a login page and protected posts, or [the GTK4 counter](#gtk4-desktop-counter) to embed HTTP in a desktop app.
 
 On Windows, [install `squeeze` with Ooblerg](../docs/start/windows.md). To try the installed module, copy [the embedded app](03-apps/embedded/main.nut) and [its manifest](03-apps/embedded/sqgipkg.json) to an empty folder and follow the [embedding guide](../docs/start/embed.md).
 
@@ -111,6 +111,22 @@ sqgi examples/03-apps/poll/server.nut 8080
 Open [the poll](http://127.0.0.1:8080/) in two tabs. Vote in one and click **Refresh results** in the other. The [server](03-apps/poll/server.nut) reads three fixed files at startup and serves them with conditional caching. The [browser code](03-apps/poll/poll.js) reads `/results` and posts a choice to `/votes`. The [page](03-apps/poll/index.html) and [stylesheet](03-apps/poll/poll.css) use no external resources.
 
 This example uses the development profile to serve HTML. It retains the default browser policy and checks vote input against a schema. The poll allows repeat votes, rate-limits submissions and closes after 10,000 votes.
+
+### Reverse proxy by subdomain
+
+Follow the [local HTTPS walkthrough](../docs/deploy/proxy.md) to run [two Node.js services](03-apps/proxy/backends.mjs) behind [one Squeeze listener](03-apps/proxy/server.nut). Request the same path on `logs.example.com` and `cloud.example.com` to reach ports 8081 and 8082 respectively. The example uses a temporary certificate and curl overrides, so it needs no DNS changes.
+
+### Switchback members-only blog
+
+```sh
+sqgi examples/03-apps/blog/server.nut 8080
+```
+
+Open [Switchback](http://127.0.0.1:8080/) and select **Fill in details** to enter the demo username `reader` and password `trailhead`. Select **Sign in**, open a journal entry and refresh the page. After you **Sign out**, visiting [the journal](http://127.0.0.1:8080/journal) directly returns HTTP 403.
+
+The [server](03-apps/blog/server.nut) serves the [login page](03-apps/blog/index.html) publicly. It uses `app.authenticate` and `authenticated = true` to protect both the [journal](03-apps/blog/journal.html) and the sign-out route. The browser sends an HttpOnly cookie. The server keeps one session in memory for 15 minutes. Signing in again, signing out or restarting the server ends the previous session.
+
+Use this demo on loopback with the sample account only. The password is public and the cookie travels over plain HTTP. Windows uses the built-in Windows PowerShell at startup to generate a random key. See [Protect a route](../docs/guides/access.md) for the identity provider contract.
 
 ## 4. Workers and deployment
 

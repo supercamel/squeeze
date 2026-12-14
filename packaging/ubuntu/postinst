@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    if ! getent passwd squeeze >/dev/null; then
+        adduser --system --group --home /nonexistent --no-create-home --disabled-login squeeze
+    fi
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+fi

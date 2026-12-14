@@ -1,0 +1,11 @@
+[Unit]
+Description=Build signed Squeeze Ubuntu packages for new signed Git tags
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/lib/squeeze-archive/release
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=30min
+Nice=10
+UMask=0077
+NoNewPrivileges=yes

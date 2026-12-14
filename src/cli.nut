@@ -4,17 +4,36 @@ local GLib=import("GLib")
 local root=GLib.path_get_dirname(GLib.canonicalize_filename(__FILE__,null))
 local S=import(root+"/../squeeze.nut")
 local usage="squeeze run app.nut [--port N]\n"+
-            "squeeze build app.nut\n"+
-            "squeeze serve app.squeeze [--port N] [--workers N]\n"
+            "squeeze build app.nut [--dependency relative/path ...]\n"+
+            "squeeze serve app.squeeze [--port N] [--workers N]\n"+
+            "squeeze init [--interactive|--non-interactive] [--config server.nut]\n"+
+            "squeeze check|doctor|start [--config server.nut]\n"+
+            "squeeze sites [--pending] [--config server.nut]\n"+
+            "squeeze config --dump|--diff [--config server.nut]\nsqueeze config --live\n"+
+            "squeeze version|enable|disable|restart|status|reload\n"+
+            "squeeze logs [-f] [-n N]\n"
 if (vargv.len()==1 && vargv[0]=="--help") {print(usage);return}
+if (vargv.len() && ["init","check","sites","doctor","start","config","version","status","reload","enable","disable","restart","logs"].find(vargv[0])!=null) {
+    // Never print a VM stack or local variables with service diagnostics.
+    seterrorhandler(function(err) {
+        error("Squeeze: "+(typeof err=="string"?err:"service command failed")+"\n")
+    })
+    import(root+"/service.nut")(S,root,vargv,usage)
+    return
+}
 if (vargv.len()<2 || ["run","build","serve"].find(vargv[0])==null) throw usage
 local command=vargv[0], file=GLib.canonicalize_filename(vargv[1],null)
 local suffix=command=="serve"?".squeeze":".nut"
 if (!endswith(file,suffix)) throw usage
 local stem=file.slice(0,-suffix.len()), script=stem+".nut", manifest=stem+".squeeze"
-local args={}
+local manifests=import(root+"/manifest.nut")(S)
+local args={}, dependencies=[]
 for (local i=2;i<vargv.len();i+=2) {
     local name=vargv[i]
+    if (command=="build" && name=="--dependency" && i+1<vargv.len()) {
+        dependencies.append(vargv[i+1])
+        continue
+    }
     if (command=="build" || i+1>=vargv.len() || name in args ||
         (name!="--port" && !(command=="serve" && name=="--workers"))) throw usage
     local value=vargv[i+1], n=0
@@ -31,8 +50,7 @@ local announce=function(bound) {
     stdout.flush()
 }
 if (command=="build") {
-    local data=sqgi.json.stringify({version=1,sha256=S.applicationDigest(script)})
-    if (!GLib.file_set_contents(manifest,data+"\n")) throw "cannot write application manifest"
+    manifests.build(script,manifest,dependencies)
     print("Built "+manifest+"\n")
     return
 }
@@ -46,20 +64,15 @@ if (command=="run") {
     app.run()
     return
 }
-// Never accept a path or executable options from the manifest. Resolve the
-// matching sibling module, then let Applications verify its pin in both VMs.
-local pin
-try {pin=S.parseJson(S.readSecret(manifest))}
-catch (_) {throw "cannot read application manifest"}
-if (typeof pin!="table" || pin.len()!=2 || !("version" in pin) ||
-    typeof pin.version!="integer" || pin.version!=1 || !("sha256" in pin))
-    throw "invalid application manifest"
+local spec=manifests.read(manifest)
 local apps=S.Applications()
 local workers="--workers" in args?args["--workers"]:S.defaultWorkers
 // Reserve the supervisor's minimum per-worker allowance. Aggregate
 // request and connection budgets still come from Applications.
 local pool={workers=workers,memoryMiB=max(1024,512*workers)}
-local bound=apps.add("site",{script=script,sha256=pin.sha256,port=port,pool=pool})
+spec.port<-port
+spec.pool<-pool
+local bound=apps.add("site",spec)
 local announced=false, failed=false
 sqgi.timeout_add(100,function() {
     local state=apps.status("site")

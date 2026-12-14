@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Install Squeeze, an HTTPS reverse proxy and Squirrel application server, on Ubuntu 24.04 LTS.">
+<title>Squeeze · Ubuntu packages</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8f7ec;color:#173928;font:17px/1.55 system-ui,sans-serif}
+main,nav,footer{width:min(100% - 40px,980px);margin:auto}
+nav,footer,.group{display:flex;align-items:center;justify-content:space-between;gap:22px}
+nav{padding:23px 0;border-bottom:1px solid #c5ceba}
+strong{letter-spacing:-.055em;font-size:25px}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.24em}
+a:hover{color:#287143}
+nav a,footer{font-size:15px}
+header{display:grid;grid-template-columns:1fr 24%;align-items:center;gap:5%;padding:55px 0 40px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(46px,7vw,86px);line-height:.99;letter-spacing:-.073em;margin:14px 0 24px}
+h2{font-size:29px;letter-spacing:-.055em;line-height:1.2;margin:36px 0 12px}
+header p{font-size:clamp(17px,2.1vw,21px);max-width:620px}
+small{font:600 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.09em;color:#386147}
+svg{width:100%;height:auto}
+pre{padding:22px 24px;background:#103927;color:#f8f8e9;font:15px/1.65 ui-monospace,monospace;overflow-x:auto;border-radius:12px;tab-size:2}
+pre span{color:#d5ef6c}
+code{font-family:ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
+aside{border-block:1px solid #c5ceba;padding:16px 0}
+section{max-width:100%;margin-bottom:44px}
+footer{border-top:1px solid #c5ceba;padding:24px 0 40px;flex-wrap:wrap}
+@media(max-width:650px){header{grid-template-columns:1fr;padding:36px 0 30px}header svg{display:none}.group,nav{gap:14px}nav a{font-size:14px}pre{font-size:13px;padding:16px}strong{font-size:22px}}
+</style>
+<nav aria-label="Project">
+<strong>Squeeze</strong>
+<div class="group"><a href="https://squeeze.readthedocs.io/">Read the Docs</a><a href="https://github.com/supercamel/squeeze">GitHub ↗</a></div>
+</nav>
+<main>
+<header>
+<div>
+<small>Ubuntu 24.04 LTS &nbsp; / &nbsp; v@VERSION@</small>
+<h1>One HTTPS port.<br>All your apps.</h1>
+<p>Squeeze routes each subdomain to its own local service. Write a short Squirrel script to proxy requests, serve files or run an app.</p>
+</div>
+<svg viewBox="0 0 240 240" aria-hidden="true">
+<g transform="rotate(-18 120 120)">
+<circle cx="120" cy="120" r="112" fill="#173928"/>
+<circle cx="120" cy="120" r="99" fill="#f8f7ec"/>
+<g fill="#d2ed55">
+<path id="w" d="M126 103L126 40Q126 24 143 30Q173 39 191 62Q196 69 187 74L134 108Q126 113 126 103"/>
+<use href="#w" transform="rotate(60 120 120)"/><use href="#w" transform="rotate(120 120 120)"/>
+<use href="#w" transform="rotate(180 120 120)"/><use href="#w" transform="rotate(240 120 120)"/><use href="#w" transform="rotate(300 120 120)"/>
+</g></g>
+</svg>
+</header>
+<aside><b>Ubuntu Noble</b> &nbsp;·&nbsp; @ARCHES@ &nbsp;·&nbsp; <a href="/apt/dists/noble/InRelease">Signed release</a></aside>
+<section>
+<h2>1. Add the APT repository</h2>
+<p>Use a terminal with <code>curl</code> and <code>gpg</code> installed. This checks the <a href="/apt/squeeze-archive-keyring.gpg">signing key</a> before adding it to APT. Compare the fingerprint with <a href="https://github.com/supercamel/squeeze/blob/main/packaging/ubuntu/archive/key.fingerprint">the project’s copy</a>.</p>
+<pre><span># Ubuntu 24.04 · @ARCHES@</span>
+@INSTALL@</pre>
+<h2>2. Try it on localhost</h2>
+<p>Start an HTTP app on port 8081. Accept the wizard defaults to try it privately with a seven-day local certificate.</p>
+<pre>sudo squeeze init
+sudo squeeze enable
+curl --cacert /etc/squeeze/fullchain.pem https://localhost:8443/</pre>
+<h2>3. Route your own services</h2>
+<p>For public sites, use names you control and make ports 80 and 443 available. This example requests certificates through Certbot when you enable the service.</p>
+<pre><span>// /etc/squeeze/server.nut</span>
+return function(server) {
+    server.acme("admin@example.com")
+    server.proxy("logs.example.com", "http://localhost:8081")
+    server.proxy("cloud.example.com", "http://localhost:8082")
+}</pre>
+<p>Check the proposed settings with <code>sudo squeeze config --diff</code>. If you change the listening ports, run <code>sudo squeeze restart</code>. For a new mapping on the same ports, use <code>sudo squeeze reload</code>.</p>
+</section>
+</main>
+<footer><b>Served by Squeeze</b><div class="group">@DEBS@</div></footer>
+</html>

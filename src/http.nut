@@ -36,7 +36,8 @@ return function(S) {
         [416]="Range Not Satisfiable", [417]="Expectation Failed", [421]="Misdirected Request",
         [422]="Unprocessable Content",
         [426]="Upgrade Required", [429]="Too Many Requests", [431]="Request Header Fields Too Large",
-        [500]="Internal Server Error", [501]="Not Implemented", [503]="Service Unavailable",
+        [500]="Internal Server Error", [501]="Not Implemented", [502]="Bad Gateway",
+        [503]="Service Unavailable", [504]="Gateway Timeout",
         [505]="HTTP Version Not Supported"
     }
     local fail = function(status = 400) { throw {httpError=status} }

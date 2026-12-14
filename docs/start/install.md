@@ -1,5 +1,7 @@
 # Installation
 
+**Ubuntu 24.04** — [Install the HTTPS service](../deploy/service.md) to route multiple subdomains with a Squirrel script. Use the package file or a [signed APT repository](../deploy/apt.md).
+
 **Windows x64** — [Install the prebuilt package](windows.md) to run a service or embed HTTP. The checkout below is optional.
 
 For Linux and for the checkout examples on either platform, start with an SQGI executable with GLib and GIO. The Squirrel module works without a native Squeeze build for HTTP/1 and WebSockets.

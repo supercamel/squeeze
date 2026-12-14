@@ -1,0 +1,504 @@
+// A dedicated HTTPS listener. Only configured loopback HTTP origins are dialled.
+return function(S) {
+    local Gio=import("Gio"), GLib=import("GLib")
+    local methods=["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"]
+    local hop={}
+    foreach (k in ["connection","keep-alive","proxy-connection","proxy-authorization",
+                   "proxy-authenticate","transfer-encoding","content-length","upgrade","te","trailer"])
+        hop[k]<-true
+
+    local originFor=function(url) {
+        if (typeof url=="string") foreach (host in ["127.0.0.1","localhost","[::1]"]) {
+            local prefix="http://"+host+":"
+            if (url.find(prefix)!=0) continue
+            local port
+            try {port=S.number(url.slice(prefix.len()),10,65535)} catch (_) {break}
+            if (port && url==prefix+port) {
+                local ip=host=="[::1]"?"::1":"127.0.0.1"
+                local names=ip=="::1"?[url]:["http://127.0.0.1:"+port,"http://localhost:"+port]
+                local address=Gio.InetSocketAddress.new(Gio.InetAddress.new_from_string(ip),port)
+                return {address=address,names=names,idle=[],retryAt=0,due=0,checking=false,healthy=null}
+            }
+        }
+        throw "expected a loopback HTTP origin with an explicit port"
+    }
+
+    S.proxyOrigin <- originFor
+
+    // The front end already validated the target and decoded request framing.
+    // Build a fresh HTTP/1.1 message on a dedicated socket for this exchange.
+    local requestHead=function(req,settings,encoding) {
+        local h=req.headers, colon=h.host.find(":")
+        local worker="worker" in settings?settings.worker:null
+        local lines=[req.method+" "+req.target+" HTTP/1.1","Host: "+(worker?worker:h.host),
+            "X-Forwarded-Host: "+h.host,"X-Forwarded-Proto: https",
+            "X-Forwarded-Port: "+(colon==null?"443":h.host.slice(colon+1)),
+            "X-Forwarded-For: "+req.peerIp,"Accept-Encoding: "+encoding,
+            req.upgrade?"Connection: Upgrade":settings.pool?"Connection: keep-alive":"Connection: close"]
+        if (req.upgrade) lines.append("Upgrade: websocket")
+        foreach (name,value in h) {
+            if (name=="sec-websocket-extensions" || (!settings.cookies && name=="cookie") || name in hop || name=="host" || name=="expect" || name=="accept-encoding" ||
+                name=="forwarded" || name=="x-real-ip" || name.find("x-forwarded-")==0 ||
+                name.find("_")!=null) continue
+            if (worker && name=="origin" && S.sameOrigin(req,value)) value="http://"+worker
+            lines.append(name+": "+value)
+        }
+        if (req.body.len() || "content-length" in h || req.chunked)
+            lines.append("Content-Length: "+req.body.len())
+        return lines.append("").append("").join("\r\n")
+    }
+
+    // Share the server's bounded line reader, partial writes and cancellable
+    // GIO operations. Response framing differs from incoming request framing.
+    local Upstream=class extends S.Stream {
+        async function readFields(budget) {
+            local fields=[]
+            while (true) {
+                local raw=await line(budget.bytes,502)
+                budget.bytes-=raw.len()+2
+                if (!raw.len()) return fields
+                local colon=raw.find(":")
+                if (--budget.count<0 || colon==null || !S.token(raw.slice(0,colon)))
+                    throw "invalid upstream header"
+                fields.append([raw.slice(0,colon).tolower(),S.trim(raw.slice(colon+1))])
+            }
+        }
+        async function readResponse() {
+            // Informational responses share a single header budget.
+            local budget={bytes=limits.headerBytes,count=limits.headers}
+            while (true) {
+                local status=await line(budget.bytes,502)
+                budget.bytes-=status.len()+2
+                if (status.len()<12 || (status.slice(0,9)!="HTTP/1.1 " &&
+                    status.slice(0,9)!="HTTP/1.0 ") || (status.len()>12 && status[12]!=32))
+                    throw "invalid upstream status line"
+                local code=S.number(status.slice(9,12),10,599,502)
+                if (code<100 || code==101) throw "unsupported upstream status"
+                local fields=await readFields(budget)
+                if (code>=200) return {code=code,fields=fields,persistent=status.slice(0,8)=="HTTP/1.1"}
+            }
+        }
+        // Forward available bytes immediately, even when the upstream writes
+        // less than one output block. Only close-delimited bodies end at EOF.
+        async function copyBytes(count,width,write) {
+            while (count==null || count>0) {
+                if (offset==buffered.len()) {
+                    local bytes=await readBlock()
+                    if (!bytes.get_size()) {
+                        if (count==null) return
+                        throw "incomplete upstream body"
+                    }
+                    buffered=bytes.get_data()
+                    offset=0
+                }
+                local n=min(width,buffered.len()-offset)
+                if (count!=null) {n=min(n,count);count-=n}
+                local start=offset
+                offset+=n
+                await write(buffered.slice(start,offset))
+            }
+        }
+        async function pump(reply,write) {
+            local width=min(16384,min(limits.responseBytes,limits.codecBytes))
+            width=min(width,min(limits.outputBytes,limits.outputBytesPerIp))
+            if (!reply.chunked) {
+                await copyBytes(reply.length,width,write)
+                return
+            }
+            local remaining=limits.chunks
+            while (true) {
+                local sizeLine=await line(limits.headerBytes,502)
+                local ext=sizeLine.find(";")
+                local size=S.number(ext==null?sizeLine:sizeLine.slice(0,ext),16,9223372036854775807,502)
+                if (!size) {
+                    // Trailers are local to the upstream connection.
+                    await readFields({bytes=limits.headerBytes,count=limits.headers})
+                    return
+                }
+                if (--remaining<0) throw "too many upstream chunks"
+                await copyBytes(size,width,write)
+                if ((await exact(2))!="\r\n") throw "invalid upstream chunk"
+            }
+        }
+    }
+
+    local location=function(value,origin,host) {
+        local lower=value.tolower()
+        local names=clone origin.names
+        names.append("http://"+host.tolower())
+        foreach (prefix in names) if (lower.find(prefix)==0) {
+            local suffix=value.slice(prefix.len())
+            if (!suffix.len() || "/?#".find(suffix.slice(0,1))!=null)
+                return "https://"+host+suffix
+        }
+        return value
+    }
+    // A backend may set cookies for its own host only.
+    local hostCookie=function(value) {
+        local secure=false
+        foreach (i,part in split(value,";")) {
+            if (!i) continue
+            local eq=part.find("=")
+            local name=S.trim(eq==null?part:part.slice(0,eq)).tolower()
+            if (name=="domain") throw "cross-host cookie"
+            if (name=="secure") secure=true
+        }
+        return secure?value:value+"; Secure"
+    }
+    local response=function(head,origin,req,res,settings,encoding) {
+        local fields=head.fields, code=head.code
+        local skip=clone hop
+        foreach (pair in fields) if (pair[0]=="connection")
+            foreach (name in S.list(pair[1].tolower())) {
+                if (name=="close") head.persistent=false
+                skip[name]<-true
+            }
+        local mime="application/octet-stream", length=null, chunked=false, seen={}
+        foreach (pair in fields) {
+            local name=pair[0], value=pair[1]
+            if (name=="content-length") {
+                if (length!=null || chunked) throw "ambiguous upstream length"
+                length=S.number(value,10,9223372036854775807,502)
+            } else if (name=="transfer-encoding") {
+                if (length!=null || chunked || value.tolower()!="chunked")
+                    throw "unsupported upstream transfer encoding"
+                chunked=true
+            }
+            if (name in skip || name=="alt-svc" || name=="server") continue
+            if (name in seen && name!="set-cookie") throw "repeated upstream header"
+            seen[name]<-true
+            if (name=="content-type") {mime=value;continue}
+            if (name=="content-encoding" && value.tolower()!="identity" && value.tolower()!=encoding)
+                throw "unexpected encoding"
+            if (name=="set-cookie" && !settings.cookies) continue
+            if (name=="location" || name=="content-location")
+                value=location(value,origin,req.headers.host)
+            if (name=="set-cookie") value=hostCookie(value)
+            res.header(name,value)
+        }
+        res.status(code)
+        return {mime=mime,length=length,chunked=chunked,persistent=head.persistent,empty=code==204 || code==205 || code==304}
+    }
+
+    // Apply Squeeze's browser defaults only when a backend hasn't supplied
+    // its own policy. Keep the usual cache restrictions and Origin checks.
+    local Browser=class extends S.Security {
+        function apply(res,plan) {
+            local present={}, count=res.headers.len()
+            foreach (pair in res.headers) present[pair[0].tolower()]<-true
+            base.apply(res,plan)
+            for (local i=res.headers.len()-1;i>=count;--i)
+                if (res.headers[i][0].tolower() in present) res.headers.remove(i)
+        }
+    }
+
+    // Use the normal admission path, including authentication and body limits.
+    // The chosen route captures its destination before any handler runs.
+    local Front=class extends S.DevelopmentServer {
+        destinations=null
+        // Service reload swaps a prepared snapshot in one main-loop turn.
+        // Each handshake and each admitted handler keeps its own reference.
+        credentials=null
+        function accept(raw,cert,listenerHosts=null) {
+            return base.accept(raw,credentials?credentials:cert,listenerHosts)
+        }
+        function activate(next,cert) {
+            hosts=next.hosts
+            destinations=next.destinations
+            if (!codecBudget) codecBudget=next.codecBudget
+            credentials=cert
+            probes=next.probes
+            cursor=0
+        }
+        probes=null
+        cursor=0
+        checking=0
+        async function probe(item) {
+            local peer=item.peer
+            peer.checking=true
+            ++checking
+            local client=Gio.SocketClient.new()
+            client.set_enable_proxy(false)
+            client.set_timeout(2)
+            try {
+                local connection=await client.connect_async(peer.address)
+                connection.close(null)
+                peer.healthy=true
+                peer.retryAt=0
+            } catch (_) {
+                peer.healthy=false
+                peer.retryAt=GLib.get_monotonic_time()+item.interval
+            }
+            peer.checking=false
+            --checking
+        }
+        function monitor() {
+            local owner=this
+            sqgi.timeout_add(250,function() {
+                if (owner.stopping) return false
+                local now=GLib.get_monotonic_time(), count=owner.probes.len()
+                for (local i=0;i<count && owner.checking<8;++i) {
+                    local item=owner.probes[owner.cursor]
+                    owner.cursor=(owner.cursor+1)%count
+                    if (item.peer.checking || item.peer.due>now) continue
+                    item.peer.due=now+item.interval
+                    owner.probe(item)
+                }
+                return true
+            })
+        }
+        function mapHosts(bindings,port) {
+            probes=[]
+            local authorities=[]
+            destinations={}
+            foreach (name,route in bindings) {
+                if (route.site.healthMs) foreach (peer in route.site.origins)
+                    probes.append({name=name,peer=peer,interval=route.site.healthMs*1000})
+                local key=name+":"+port
+                destinations[key]<-route
+                authorities.append(key)
+                if (port==443) {
+                    destinations[name]<-route
+                    authorities.append(name)
+                }
+            }
+            allow_hosts(authorities)
+        }
+        function admit(req,ip,listenerHosts=null) {
+            local plan=base.admit(req,ip,listenerHosts)
+            if (req.upgrade) {
+                local site=destinations[req.headers.host.tolower()].site
+                if (!site.webSockets) S.fail(404)
+                local grant=site.policy.access.admit(provider,req,{})
+                if (grant) plan.recheck=grant.recheck
+                S.handshake(req,{sameOrigin=true,requireOrigin=true,protocols=[]})
+                plan.socketSite<-site
+                plan.handlerMs=site.policy.handlerMs
+            }
+            return plan
+        }
+        function exchange(conn,req,keep,plan,charge) {
+            if (!req.upgrade) return base.exchange(conn,req,keep,plan,charge)
+            return socketExchange(conn,req,plan)
+        }
+        async function socketExchange(conn,req,plan) {
+            local site=plan.socketSite, ip=conn.peer
+            reserveSocket(ip)
+            try {
+                local count=site.origins.len()
+                local origin=site.origins[site.cursor]
+                site.cursor=(site.cursor+1)%count
+                local client=Gio.SocketClient.new()
+                client.set_enable_proxy(false)
+                local task=client.connect_async(origin.address), raw
+                conn.pendingControl=task
+                try {raw=await task} catch (_) {S.fail(502)}
+                conn.pendingControl=null
+                local upstream=Upstream(raw,limits)
+                await S.proxyWebSocket(conn,req,upstream,requestHead(req,site,"identity"),this,plan.recheck)
+            } catch (err) {releaseSocket(ip);throw err}
+            releaseSocket(ip)
+            return false
+        }
+        function inspectBrowser(req) {
+            local site=destinations[req.headers.host.tolower()].site
+            if (site.allow) {
+                local peer=Gio.InetAddress.new_from_string(req.peerIp), allowed=false
+                foreach (mask in site.allow) if (mask.matches(peer)) {allowed=true;break}
+                if (!allowed) S.fail(403)
+            }
+            if (site.rates) site.rates.request(req.peerIp,req,null)
+            // An API client may authenticate explicitly without a browser
+            // Origin. Never grant the exception to cookie-bearing requests.
+            local policy=site.browser?site.browser:browser, h=req.headers
+            if (site.api && !("origin" in h) && !("cookie" in h) && "authorization" in h &&
+                h.authorization.len()>7 && startswith(h.authorization.tolower(),"bearer ")) {
+                local api=clone policy
+                api.csrf=false
+                return api.inspect(req)
+            }
+            return policy.inspect(req)
+        }
+        function selectRoute(req) {
+            if (req.target=="*" || methods.find(req.method)==null)
+                return {route=null,allowed=clone methods}
+            return {route=destinations[req.headers.host.tolower()],params={}}
+        }
+    }
+
+    // An idle connection is eligible only after a complete length-delimited
+    // response with no extra bytes. Never replay a request after a write.
+    local clean=function(stream) {
+        local io=GLib.IOCondition
+        return !stream.expired && stream.offset==stream.buffered.len() &&
+            !stream.raw.get_socket().condition_check(io.in|io.hup|io.err)
+    }
+    local idleCount=0
+    local release=function(origin,stream,settings,reply) {
+        if (idleCount>=128 || !settings.pool || !reply.persistent || reply.length==null ||
+            origin.idle.len()>=settings.pool || !clean(stream)) {stream.abort();return}
+        stream.disarm()
+        origin.idle.append(stream)
+        ++idleCount
+        stream.onAbort=function() {
+            local i=origin.idle.find(stream)
+            if (i!=null) {origin.idle.remove(i);--idleCount}
+        }
+        stream.arm(5000)
+    }
+    local optionsFor=function(options,limits) {
+        if (typeof options!="table") throw "expected proxy options"
+        local route={}, site={api=false,allow=null,browser=null,rates=null,cookies=true,
+            webSockets=false,compression=false,pool=0,healthMs=0,cursor=0,origins=[]}
+        foreach (k,v in options) {
+            if (["public","authenticated","permissions","authorize","bodyBytes","handlerMs"].find(k)!=null)
+                route[k]<-v
+            else if (k=="allow" && typeof v=="array" && v.len() && v.len()<=64) {
+                site.allow=[]
+                foreach (cidr in v) {
+                    if (typeof cidr!="string" || cidr.find("/")==null) throw "expected an IP prefix"
+                    site.allow.append(Gio.InetAddressMask.new_from_string(cidr))
+                }
+            }
+            else if (k=="security" && typeof v=="table") {
+                local browser=clone v
+                browser.allowRawCookies<-true
+                site.browser=Browser(browser)
+            }
+            else if (k=="rates" && typeof v=="table") {
+                foreach (field,_ in v) if (["requests","requestsPerIp","maxPeers","idleMs"].find(field)==null)
+                    throw "expected request rate limits"
+                site.rates=S.RateLimiter(v)
+            }
+            else if ((k=="cookies" || k=="compression" || k=="webSockets") && typeof v=="bool") site[k]=v
+            else if (k=="healthMs" && typeof v=="integer" && v>=1000 && v<=3600000) site.healthMs=v
+            else if (k=="pool" && typeof v=="integer" && v>=0 && v<=8) site.pool=v
+            else throw "invalid proxy option"
+        }
+        site.policy<-S.RoutePolicy(route,limits)
+        if (!site.policy.access.declared) throw "missing route access policy"
+        return site
+    }
+
+    S.ReverseProxy <- class {
+        front=null
+        bindings=null
+        constructor(limits={},rates={},security={}) {
+            local options=clone security
+            options.allowRawCookies<-true
+            front=Front(limits,rates,options)
+            front.browser=Browser(options)
+            bindings={}
+        }
+        function proxy_host(name,url,options) {
+            local urls=typeof url=="array"?url:[url]
+            if (!urls.len() || urls.len()>8) throw "expected one to eight origins"
+            local origins=[]
+            foreach (item in urls) origins.append(originFor(item))
+            registerHost(name,options).origins=origins
+            return this
+        }
+        function registerHost(name,options) {
+            if (front.services.len() || front.stopping) throw "register hosts before listening"
+            try {S.authority(name)} catch (_) {throw "invalid proxy host"}
+            name=name.tolower()
+            if (name.find(":")!=null || name.slice(-1)=="." || name in bindings)
+                throw "expected a unique host without a port"
+            local site=optionsFor(options,front.limits)
+            local client=Gio.SocketClient.new()
+            client.set_enable_proxy(false)
+            local owner=this
+            bindings[name]<-{policy=site.policy,site=site,handler=function(req,res) {
+                return owner.forward(client,site,req,res)
+            }}
+            return site
+        }
+        function authenticate(fn) {front.authenticate(fn);return this}
+        function rate_limit(method,path,policy) {front.rate_limit(method,path,policy);return this}
+        function listen_https(port,options,host="127.0.0.1") {
+            if (front.services.len() || !bindings.len()) throw "expected one listener with registered hosts"
+            foreach (_,route in bindings) route.policy.check(front.provider,false)
+            // A wildcard bind requires an explicit host list. For an ephemeral
+            // port, replace it synchronously before entering the main loop.
+            front.mapHosts(bindings,port?port:443)
+            local bound=front.listen_https(port,options,host)
+            if (!port) front.mapHosts(bindings,bound)
+            if (front.probes.len()) front.monitor()
+            return bound
+        }
+        function run() {front.run()}
+        function stop() {front.stop()}
+
+        async function forward(client,site,req,res) {
+            local timer=null, upstream=null, pending=null, origin=null, policy=site.policy
+            local encoding="identity"
+            if (site.compression && "accept-encoding" in req.headers)
+                foreach (part in split(req.headers["accept-encoding"],","))
+                    if (S.trim(part).tolower()=="gzip") encoding="gzip"
+            // One deadline covers connect, request writes and response headers.
+            // Reserve time for a 504 before the outer handler deadline.
+            timer=sqgi.timeout_add(max(1,policy.handlerMs*9/10),function() {
+                timer=null
+                if (upstream) upstream.abort()
+                else if (pending) pending.cancel("upstream connect timeout")
+                return false
+            })
+            local reply
+            try {
+                // Round robin with a short passive health cooldown. Failover
+                // is confined to establishing a connection, before any bytes.
+                local count=site.origins.len(), first=site.cursor
+                site.cursor=(first+1)%count
+                for (local i=0;i<count && !upstream && timer!=null;++i) {
+                    origin=site.origins[(first+i)%count]
+                    if (count>1 && origin.retryAt>GLib.get_monotonic_time()) continue
+                    while (origin.idle.len() && !upstream) {
+                        local idle=origin.idle.pop()
+                        --idleCount
+                        idle.onAbort=null
+                        idle.disarm()
+                        if (clean(idle)) upstream=idle
+                        else idle.abort()
+                    }
+                    if (!upstream) {
+                        try {
+                            pending=client.connect_async(origin.address)
+                            local raw=await pending
+                            upstream=Upstream(raw,front.limits)
+                        } catch (_) {origin.retryAt=GLib.get_monotonic_time()+2000000}
+                    }
+                }
+                if (!upstream) throw "no healthy upstream"
+                if (timer==null || req.cancelled) throw "expired"
+                await upstream.send(requestHead(req,site,encoding))
+                if (req.body.len()) await upstream.send(req.body)
+                local head=await upstream.readResponse()
+                reply=response(head,origin,req,res,site,encoding)
+            } catch (_) {
+                if (upstream) upstream.abort()
+                if (timer==null) S.fail(504)
+                sqgi.source_remove(timer)
+                S.fail(502)
+            }
+            sqgi.source_remove(timer)
+            if (reply.empty || req.method=="HEAD" || reply.length==0) {
+                upstream.abort()
+                if (!reply.empty) {
+                    if (req.method=="HEAD") res.stream(function(write){},reply.mime,reply.length)
+                    else res.bytes("",reply.mime)
+                }
+                return
+            }
+            // The exchange owns the socket until the producer actually starts.
+            local charge=res.charge
+            charge.pendingStream=upstream
+            upstream.arm(front.limits.writeMs)
+            res.stream(async function(write) {
+                charge.pendingStream=null
+                try {await upstream.pump(reply,write)}
+                catch (err) {upstream.abort();throw err}
+                release(origin,upstream,site,reply)
+            },reply.mime,reply.length)
+        }
+    }
+}

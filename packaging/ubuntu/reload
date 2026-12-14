@@ -1,0 +1,15 @@
+#!/bin/sh
+# Report the running process's decision to systemctl, including prep failures.
+set -eu
+status=/run/squeeze/reload
+printf 'pending\n' > "$status"
+kill -HUP "$1"
+for i in $(seq 1 240); do
+    case "$(cat "$status")" in
+        ok) exit 0 ;;
+        failed) echo "Reload rejected. See journalctl -u squeeze." >&2; exit 1 ;;
+    esac
+    sleep 0.05
+done
+echo "Timed out waiting for Squeeze" >&2
+exit 1

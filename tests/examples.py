@@ -121,7 +121,30 @@ def apps():
         assert results == fetch(url, "/results")[0]
 
 
+def blog():
+    with example("03-apps/blog/server.nut", direct=True) as url:
+        title = b"First light at Mirror Lake"
+        for path in ["/", "/blog.css", "/blog.js", "/ridge.svg"]:
+            data, _ = fetch(url, path)
+            assert data and title not in data
+        fetch(url, "/journal.html", status=404)
+        fetch(url, "/journal", status=403)
+        fetch(url, "/login", "POST", {"username": "reader", "password": "wrong"}, 403)
+        credentials = {"username": "reader", "password": "trailhead"}
+        _, headers = fetch(url, "/login", "POST", credentials, 204)
+        cookie = headers["Set-Cookie"]
+        assert "HttpOnly" in cookie and "SameSite=Strict" in cookie and "Max-Age=900" in cookie
+        reader = {"Cookie": cookie.split(";")[0]}
+        assert fetch(url, "/", status=303, headers=reader)[1]["Location"] == "/journal"
+        page, headers = fetch(url, "/journal", headers=reader)
+        assert title in page and headers["Cache-Control"] == "no-store"
+        _, headers = fetch(url, "/logout", "POST", status=204, headers=reader)
+        assert "Max-Age=0" in headers["Set-Cookie"]
+        fetch(url, "/journal", status=403, headers=reader)
+
+
 if __name__ == "__main__":
     basics()
     features()
     apps()
+    blog()

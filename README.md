@@ -1,14 +1,19 @@
 # Squeeze
 
-Squeeze is an HTTP server library for [SQGI Squirrel](https://github.com/supercamel/sqgi). It lets you build a JSON API, serve a browser app, or add a local web interface to a GTK app without running a separate web server.
+Squeeze is an HTTPS reverse proxy and HTTP server library for [SQGI Squirrel](https://github.com/supercamel/sqgi). It lets you build a JSON API, serve a browser app, or add a local web interface to a GTK app without running a separate web server.
 
 [**Read the Docs**](https://squeeze.readthedocs.io/en/latest/) · [Runnable examples](examples/README.md) · [API index](https://squeeze.readthedocs.io/en/latest/reference/api/)
 
 ## Why use Squeeze?
 
+- **Share one HTTPS port across services.** [Configure the Ubuntu front end](docs/deploy/service.md) with a short Squirrel script that maps each hostname to a local app.
 - **Control what goes in and out of an API.** Declare which fields a route accepts and returns. Squeeze checks incoming JSON and sends only the fields you chose.
 - **Send live updates.** Use WebSockets or stream a response as data becomes available.
 - **Share state with a desktop app.** Squeeze uses GTK's existing event loop. In the [counter example](examples/README.md#gtk4-desktop-counter), a button click and an HTTP request can both update the same counter.
+
+## Put an app behind HTTPS on Ubuntu
+
+[Install Squeeze with APT](https://squeeze.ooblerg.xyz/) on Ubuntu 24.04 for x86-64 or ARM64. With an HTTP app on port 8081, run `sudo squeeze init` and accept the defaults. Then run `sudo squeeze enable`. Try the local site with `curl --cacert /etc/squeeze/fullchain.pem https://localhost:8443/`. The wizard also supports multiple subdomains, private VPN access and [automatic HTTPS](docs/deploy/service.md#automatic-https-for-public-names).
 
 ## Try it locally
 
@@ -39,6 +44,7 @@ cd squeeze
 ## Next steps
 
 - [Build your first JSON API](https://squeeze.readthedocs.io/en/latest/start/tutorial/) or try the [task list and browser poll](examples/README.md#3-complete-apps).
+- [Route subdomains to different services](docs/deploy/proxy.md) with a single HTTPS reverse proxy.
 - [Embed Squeeze in an existing app](https://squeeze.readthedocs.io/en/latest/start/embed/) and let your app run the event loop.
 - See the [technical reference](REFERENCE.md) for protocol support, worker configuration, tests and benchmarks.
 

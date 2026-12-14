@@ -9,6 +9,7 @@ Call the server methods below on `app`. Functions with an `S.` prefix belong to 
 | API | Purpose |
 |---|---|
 | [`S.loopback`, `S.StandaloneServer`, `S.Server`, `S.DevelopmentServer`](servers.md#constructors) | Choose the process model and HTTP policy |
+| [`S.ReverseProxy`, `proxy_host`](../deploy/proxy.md) | Route HTTPS requests by hostname to local HTTP services |
 | [`S.limits`](../../LIMITS.md) | Merge and validate operating limits |
 | [`allow_hosts`, `allow_loopback`](servers.md#host-policy) | Declare accepted authorities |
 | [`security`](browser.md#defaults) | Set browser response and origin policy |

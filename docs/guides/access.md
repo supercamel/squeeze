@@ -2,6 +2,8 @@
 
 Squeeze decides whether to admit a request using an application-supplied identity provider, a route access declaration and an optional resource check. The application decides how to verify credentials.
 
+Try the [Switchback blog](../../examples/README.md#switchback-members-only-blog) to see a complete sign-in flow with a public login page, a members-only journal and a sign-out button.
+
 ## Decide who can see a profile
 
 Suppose signed-in customers can read their own profile and staff can also see a support note. The function below takes two application dependencies. `verify` must return a verified identity or `null`. `readProfile` returns a record for an ID. The example assumes a TLS listener.

@@ -1,0 +1,100 @@
+:root {
+  color: #153b35;
+  background: #fcfaf3;
+  font: 100%/1.5 Lato, system-ui, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+  --muted: #51645c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.cover {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(2rem, 4vw, 6rem);
+  background: #ffce9c url("/ridge.svg") center / cover;
+}
+.brand { display: flex; align-items: center; gap: .35em; font: bold 2rem var(--serif); letter-spacing: -.06em; }
+.brand svg { width: 1.55em; stroke: currentColor; fill: none; stroke-width: 3.2; stroke-linejoin: round; }
+.caption { color: #fff8e5; text-shadow: 0 1px 8px #0e352e; }
+.label { font-size: .75rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.caption p { font: clamp(2.5rem, 4.7vw, 6.5rem)/1 var(--serif); letter-spacing: -.045em; margin: .28em 0 0; }
+main { display: grid; place-items: center; padding: clamp(2rem, 5vw, 6rem); }
+form { width: min(100%, 25rem); }
+h1 { font: 500 clamp(2.7rem, 4.4vw, 4.5rem)/1.03 var(--serif); letter-spacing: -.055em; margin: 0; }
+.intro { margin: .75rem 0 2.2rem; color: var(--muted); font-size: 1.075rem; }
+button, input { color: inherit; font: inherit; }
+button {
+  background: transparent;
+  padding: .65rem 0;
+  border: none;
+  font-size: .925rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .22rem;
+}
+button:hover { color: #a73c17; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #b64a26; outline-offset: 3px; }
+label { display: block; font-size: .94rem; font-weight: 700; margin: 1.25rem 0 .4rem; }
+input { padding: .85rem 1rem; border-radius: .55rem; border: 1px solid #a3b2a7; background: #fffefa; width: 100%; }
+.password { position: relative; }
+.password button { position: absolute; right: 0; padding: 0 1rem; height: 100%; text-decoration: none; }
+.password input { padding-right: 5rem; }
+.primary {
+  margin-top: 1.75rem;
+  background: #14483e;
+  color: #fff;
+  width: 100%;
+  border-radius: .55rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem;
+  padding: .92rem;
+  text-decoration: none;
+  font-size: 1.05rem;
+}
+.primary span { font-size: 1.4rem; line-height: 1; }
+.primary:hover { background: #0a342c; color: white; }
+#status { color: #a22a0c; }
+#status:empty { margin: 0; }
+aside, nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+aside { margin-top: 1.75rem; padding: 1rem 1.25rem; background: #f3eddf; border-radius: .55rem; font-size: .95rem; }
+.credentials { margin-top: .2rem; font-size: .95rem; color: var(--muted); }
+section { width: min(100%, 36rem); }
+nav { margin-bottom: 2.5rem; border-bottom: 1px solid #bec9bf; padding-bottom: .6rem; font-size: .94rem; }
+details { border-top: 1px solid #bec9bf; }
+details:last-of-type { border-bottom: 1px solid #bec9bf; }
+summary {
+  padding: 1.35rem 2.2rem 1.35rem 0;
+  font: 1.85rem/1.1 var(--serif);
+  letter-spacing: -.035em;
+  list-style: none;
+  position: relative;
+  cursor: pointer;
+}
+summary::-webkit-details-marker { display: none; }
+summary:hover, summary .label { color: #a13c17; }
+summary .label { display: block; font-family: Lato, system-ui, sans-serif; font-size: .7rem; margin-bottom: .65rem; }
+summary::after { content: "+"; position: absolute; right: .2rem; bottom: 1.45rem; }
+details[open] summary::after { content: "−"; }
+details p { font: 1.13rem/1.6 var(--serif); margin: 0 0 1em; color: #263e37; }
+details p:last-child { margin-bottom: 1.75rem; }
+
+@media (max-width: 760px) {
+  body { display: block; }
+  .cover { height: clamp(9rem, 29svh, 17rem); position: static; padding: 1.4rem; background-position: center 30%; }
+  .brand { font-size: 1.55rem; }
+  .caption { display: none; }
+  main { padding: 2rem 1.4rem; }
+  .intro, nav { margin-bottom: 1.5rem; }
+  h1 { font-size: 2.6rem; }
+  aside { padding: .85rem 1rem; margin-top: 1.3rem; }
+  .member .cover { height: 8rem; background-position: center 22%; }
+}
