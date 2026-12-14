@@ -263,8 +263,9 @@ return function(S) {
                 options.quarantineAfter>1000 || options.quarantineMs<1000)
                 throw "invalid worker budgets"
             environment=workerEnvironment(settings,options.linuxSandbox)
-            runner=GLib.find_program_in_path("sqgi")
-            if (!runner) throw "worker supervisor needs sqgi on PATH"
+            local paths=import("system").paths
+            runner="executable" in paths?paths.executable:GLib.find_program_in_path("sqgi")
+            if (!runner) throw "worker supervisor needs a standalone SQGI interpreter"
             runner=GLib.canonicalize_filename(runner,null)
             if (windows) {
                 if (options.linuxSandbox) throw "the syscall sandbox requires Linux"

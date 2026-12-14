@@ -4,6 +4,13 @@ Each worker runs its own SQGI process and GLib event loop. The parent owns a TCP
 
 ## Choose an entry point
 
+On Linux and Windows, SQGI 0.3.23 and later expose the running interpreter
+to the supervisor. Squeeze captures the application worker's directory while
+loading the module, so you can start a relocated bundle from any directory.
+Use this runtime inside the package as well as updated Squeeze scripts.
+Older source installations use the script's source name and search `PATH`
+for `sqgi`. An embedded host without a script runner can use a standalone server.
+
 - Use [`squeeze serve`](../reference/cli.md#build-and-serve) for a pinned, single-file loopback module.
 - Use `S.Applications()` for one or more managed applications with separate listeners, resources and budgets.
 - Use `S.Supervisor` for a custom worker script where you own startup policy and isolation.

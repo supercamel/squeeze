@@ -23,8 +23,8 @@ def invoke(*args, ok=True):
     return result.stdout + result.stderr
 
 
-def exercise(*args):
-    with subprocess.Popen([*CLI, *args, "--port", "0"], stdout=subprocess.PIPE) as proc:
+def exercise(*args, cli=CLI, cwd=None, env=None):
+    with subprocess.Popen([*cli, *args, "--port", "0"], stdout=subprocess.PIPE, cwd=cwd, env=env) as proc:
         try:
             message = read_status(proc, timeout=15).decode()
             assert message.startswith("Listening on "), message
@@ -56,6 +56,35 @@ def exercise(*args):
                 raise
             if os.name != "nt":
                 assert proc.returncode == 0, proc.returncode
+
+
+def exercise_relocated(manifest):
+    # The supervisor, returned initializer, and child must each find their
+    # own files without a checkout or another interpreter on PATH.
+    runner = shutil.which("sqgi")
+    folder = manifest.parent
+    build = folder / "build"
+    src = build / "squeeze/src"
+    src.mkdir(parents=True)
+    scripts = [ROOT / "squeeze.nut", *(ROOT / "src").glob("*.nut")]
+    compiler = folder / "compile.nut"
+    compiler.write_text('''
+local GLib = import("GLib")
+foreach (name in vargv) writeclosuretofile(name, compilestring(GLib.file_get_contents(name), name))
+''')
+    names = []
+    for script in scripts:
+        target = build / "squeeze" / script.relative_to(ROOT)
+        shutil.copyfile(script, target)
+        names.append(target.relative_to(build).as_posix())
+    subprocess.run([runner, compiler, *names], cwd=build, check=True, timeout=30)
+    app = build.rename(folder / "relocated share")
+    decoy = folder / "sqgi"
+    decoy.write_text("#!/bin/sh\nexit 42\n")
+    decoy.chmod(0o755)
+    env = dict(os.environ, PATH=str(folder) + os.pathsep + os.environ["PATH"])
+    exercise("serve", manifest, "--workers", "1", cli=[runner, app / "squeeze/src/cli.nut"],
+             cwd=folder, env=env)
 
 
 def main():
@@ -116,6 +145,8 @@ def main():
         invoke("build", module)
         if "--managed" in sys.argv:
             exercise("serve", manifest, "--workers", "4")
+            if sys.platform.startswith("linux"):
+                exercise_relocated(manifest)
             module.write_bytes(module.read_bytes() + b"\n")
             assert b"integrity mismatch" in invoke("serve", manifest, ok=False)
     print("PASS CLI, policy enforcement and manifest checks" +

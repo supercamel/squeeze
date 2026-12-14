@@ -1,8 +1,11 @@
 // One listener, one configuration and one set of SQGI processes per app.
+// Capture the sibling before the caller invokes the exported initializer.
+local GLib=import("GLib")
+local dir=import("system").paths.get("script_dir",GLib.path_get_dirname(__FILE__))
+local entry=GLib.canonicalize_filename(dir+"/application-worker.nut",null)
 return function(S) {
-    local GLib=import("GLib"), Gio=import("Gio")
+    local Gio=import("Gio")
     local windows=GLib.DIR_SEPARATOR_S=="\\"
-    local entry=GLib.canonicalize_filename(GLib.path_get_dirname(__FILE__)+"/application-worker.nut",null)
     local maxRecord=65536
     local checkName=function(key) {
         if (typeof key!="string" || !key.len() || key.len()>64 || !S.token(key))
