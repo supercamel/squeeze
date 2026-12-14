@@ -73,6 +73,7 @@ return function(S) {
         foreach (c in s) if ((c < 32 && c != 9) || c > 126) return false
         return true
     }
+    S.field <- field
     S.trim <- function(s) {
         local i=0, j=s.len()
         while (i<j && (s[i]==32 || s[i]==9)) ++i

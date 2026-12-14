@@ -57,13 +57,23 @@ return function(S) {
         async function readFields(budget) {
             local fields=[]
             while (true) {
-                local raw=await line(budget.bytes,502)
+                // A single read usually holds all the fields. Only suspend
+                // for a split line. Validate even fields we will discard.
+                local end=buffered.find("\r\n",offset), raw
+                if (end==null) raw=await line(budget.bytes,502)
+                else {
+                    if (end+2-offset>budget.bytes) S.fail(502)
+                    raw=buffered.slice(offset,end)
+                    if (!S.field(raw)) throw "invalid upstream header"
+                    offset=end+2
+                }
                 budget.bytes-=raw.len()+2
                 if (!raw.len()) return fields
                 local colon=raw.find(":")
-                if (--budget.count<0 || colon==null || !S.token(raw.slice(0,colon)))
-                    throw "invalid upstream header"
-                fields.append([raw.slice(0,colon).tolower(),S.trim(raw.slice(colon+1))])
+                if (--budget.count<0 || colon==null) throw "invalid upstream header"
+                local name=raw.slice(0,colon)
+                if (!S.token(name)) throw "invalid upstream header"
+                fields.append([name.tolower(),S.trim(raw.slice(colon+1))])
             }
         }
         async function readResponse() {
@@ -101,9 +111,12 @@ return function(S) {
                 await write(buffered.slice(start,offset))
             }
         }
-        async function pump(reply,write) {
+        function blockSize() {
             local width=min(16384,min(limits.responseBytes,limits.codecBytes))
-            width=min(width,min(limits.outputBytes,limits.outputBytesPerIp))
+            return min(width,min(limits.outputBytes,limits.outputBytesPerIp))
+        }
+        async function pump(reply,write) {
+            local width=blockSize()
             if (!reply.chunked) {
                 await copyBytes(reply.length,width,write)
                 return
@@ -433,6 +446,8 @@ return function(S) {
         if (idleCount>=128 || !settings.pool || !reply.persistent || reply.length==null ||
             origin.idle.len()>=settings.pool || !clean(stream)) {stream.abort();return}
         stream.disarm()
+        stream.buffered=""
+        stream.offset=0
         origin.idle.append(stream)
         ++idleCount
         stream.onAbort=function() {
@@ -584,6 +599,17 @@ return function(S) {
                     if (req.method=="HEAD") res.stream(function(write){},reply.mime,reply.length)
                     else res.bytes("",reply.mime)
                 }
+                return
+            }
+            // The header read can already contain the entire fixed-length
+            // body. Use the normal byte response and return the socket now.
+            // Never wait for more bytes or buffer beyond one output block.
+            if (reply.length!=null && reply.length==upstream.buffered.len()-upstream.offset &&
+                reply.length<=upstream.blockSize()) {
+                local body=upstream.buffered.slice(upstream.offset)
+                upstream.offset+=reply.length
+                release(origin,upstream,site,reply)
+                res.bytes(body,reply.mime)
                 return
             }
             // The exchange owns the socket until the producer actually starts.
