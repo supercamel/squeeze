@@ -13,6 +13,7 @@ return function(S) {
         buffered=""
         offset=0
         timer=null
+        timerAt=null
         deadline=null
         awaitingHead=false
         expired=false
@@ -21,6 +22,7 @@ return function(S) {
         pendingRead=null
         pendingWrite=null
         writing=false
+        wroteSinceRead=false
         committed=false
         ready=false
         altSvc=null
@@ -43,6 +45,7 @@ return function(S) {
         function disarm() {
             if (timer!=null) sqgi.source_remove(timer)
             timer=null
+            timerAt=null
             deadline=null
         }
         function abort() {
@@ -78,12 +81,23 @@ return function(S) {
             local now=GLib.get_monotonic_time()
             if (deadline!=null && now>=deadline) timeout()
             if (expired) throw "closed"
-            disarm()
             deadline=now+ms*1000
+            // An earlier alarm can check an extended deadline. A shorter
+            // deadline needs its own alarm so a blocked read expires on time.
+            if (timer!=null) {
+                if (timerAt<=deadline) return
+                sqgi.source_remove(timer)
+            }
+            scheduleTimeout(ms)
+        }
+        function scheduleTimeout(ms) {
+            timerAt=deadline
             local conn=this
             timer=sqgi.timeout_add(ms,function() {
                 conn.timer=null
-                conn.timeout()
+                local left=conn.deadline-GLib.get_monotonic_time()
+                if (left<=0) conn.timeout()
+                else conn.scheduleTimeout((left+999)/1000)
                 return false
             })
         }
@@ -96,10 +110,14 @@ return function(S) {
             pendingControl=null
             checkTime()
         }
-        async function readBlock() {
+        // The consumer can use the GBytes directly or fill the HTTP buffer.
+        // Both forms share the same pending read and cancellation checks.
+        function fill() {return readBlock(true)}
+        async function readBlock(fillBuffer=false) {
             checkTime()
             if (pendingRead) throw "read in progress"
-            pendingRead=input.read_bytes_async(16384,0)
+            local direct=fillBuffer && "read_string_async" in input
+            pendingRead=direct?input.read_string_async(16384):input.read_bytes_async(16384,0)
             local bytes
             try {bytes=await pendingRead}
             catch (e) {
@@ -109,12 +127,11 @@ return function(S) {
             }
             pendingRead=null
             checkTime()
-            return bytes
-        }
-        async function fill() {
-            local bytes=await readBlock()
-            if (!bytes.get_size()) throw "eof"
-            buffered=bytes.get_data()
+            wroteSinceRead=false
+            if (!fillBuffer) return bytes
+            local data=direct?bytes:bytes.get_data()
+            if (!data || !data.len()) throw "eof"
+            buffered=data
             offset=0
         }
         async function line(limit,status) {
@@ -168,9 +185,17 @@ return function(S) {
                     local end=pos+32768
                     if (end>data.len()) end=data.len()
                     local bytes=GLib.Bytes.new(pos==0 && end==data.len()?data:data.slice(pos,end))
-                    pendingWrite=output.write_bytes_async(bytes,0)
-                    local n=await pendingWrite
-                    pendingWrite=null
+                    // One attempt per read keeps producers and pipelined
+                    // requests yielding. Retry the same buffer on TLS backpressure.
+                    local n=0
+                    if (!wroteSinceRead && end==data.len() && "try_write" in output)
+                        n=output.try_write(bytes)
+                    wroteSinceRead=true
+                    if (!n) {
+                        pendingWrite=output.write_bytes_async(bytes,0)
+                        n=await pendingWrite
+                        pendingWrite=null
+                    }
                     if (n<=0 || expired) throw "write failed"
                     checkTime()
                     pos+=n
@@ -186,23 +211,21 @@ return function(S) {
         async function readHead() {
             if (expired) throw "closed"
             if (offset==buffered.len()) await fill()
-            local lines=[], remaining=limits.headerBytes
+            local remaining=limits.headerBytes
             // Complete in one read. parseHead validates every byte, including
             // stray CR or LF. Stop at the blank line, before any body/pipeline.
             local end=buffered.find("\r\n\r\n",offset)
             if (end!=null && end+4-offset<=remaining) {
-                while (offset<=end) {
-                    local eol=buffered.find("\r\n",offset)
-                    if (eol==offset) S.fail()
-                    if (lines.len()>limits.headers) S.fail(431)
-                    lines.append(buffered.slice(offset,eol))
-                    offset=eol+2
-                }
-                offset+=2
+                // Allow one excess line so parseHead can enforce the count
+                // without allocating an array for every delimiter in the input.
+                local lines=buffered.slice(offset,end).split("\r\n",limits.headers+2)
+                if (!lines[0].len()) S.fail()
+                offset=end+4
                 return S.parseHead(lines,limits)
             }
             // Fragmented, oversized or NUL-containing input needs incremental
             // checks, including failure before waiting for the next read.
+            local lines=[]
             while (true) {
                 local value=await line(remaining,431)
                 if (!value.len()) break
@@ -280,4 +303,9 @@ return function(S) {
             if (chunked) await send("0\r\n\r\n")
         }
     }
+    // Direct awaits can share the caller's stack. Stored calls still
+    // return independent Tasks for overlapping reads and writes.
+    if ("inline_async" in sqgi)
+        foreach (name in ["send","readHead","reply","readBlock"])
+            S.Stream[name] <- sqgi.inline_async(S.Stream[name])
 }

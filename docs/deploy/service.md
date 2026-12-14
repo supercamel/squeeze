@@ -154,6 +154,8 @@ Includes use the same `return function(server)` convention and resolve from the 
 | `healthMs` | Probe each origin over TCP every 1,000–3,600,000 ms. Up to eight probes run concurrently. Inspect results in `/run/squeeze/metrics.json` |
 | `pool` | Retain up to 0–8 idle connections per backend for five seconds, up to 128 across the process. Default 0. Reuse requires a complete length-delimited reply |
 
+During bursts, the proxy can pass a connection directly to the oldest waiting request for that backend. This starts after a full idle pool has forced the proxy to discard a reusable connection. If the pool runs empty, up to `pool` requests can wait on a two-millisecond timer before dialing. A timeout ends this behavior until the next overflow. Requests with `handlerMs` below 20 skip the wait. The original deadline still covers the whole exchange.
+
 Pass an array of up to eight loopback HTTP origins for round-robin routing. The proxy tries the next origin on a failed connection and skips failed peers for two seconds. It never retries after sending the request. `doctor` checks TCP reachability of each origin separately.
 
 ~~~squirrel

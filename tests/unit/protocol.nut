@@ -42,6 +42,14 @@ foreach (radix in [10,16]) {
     }
 }
 T.section("request target encoding, query separation and length")
+local plain="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~!$&'()*+,;=:@/?"
+for (local i=0;i<256;++i) {
+    local ch=i.tochar(), input="/a"+ch+"x", label=format("request byte %02x",i)
+    if (i && plain.find(ch)!=null) T.equal(T.parse(input).target,input,label)
+    else T.rejects(@() T.parse(input),i==32?505:400,label)
+}
+foreach (input in ["/%","/%x","/%xz","/x?y=%","/not/.%2e","/%2e./","/a%2Fb","/%5C"])
+    T.rejects(@() T.parse(input),400,input)
 foreach (spec in ["%02X","%02x"]) {
     for (local i=0;i<256;++i) {
         local esc="%"+format(spec,i)
@@ -73,6 +81,11 @@ foreach (n in [1,2,3,7,63,255,1024,4096]) {
 }
 
 T.section("authority and field counts")
+foreach (host in [".","..","a..","a..:80",".x:80","a.-b","a.b-.", "a.-.b","a:3:4"])
+    T.rejects(@() S.authority(host),400,host)
+local longest=T.repeat(T.repeat("a",62)+".",2)+T.repeat(T.repeat("z",63)+".",2)
+S.authority(longest+":443")
+T.rejects(@() S.authority("a"+longest),400,"host exceeds 254 bytes")
 foreach (size in [1,2,62,63,64,65]) {
     local label=T.repeat("a",size)
     foreach (host in [label,label+".test","test."+label+"."]) {
@@ -97,6 +110,11 @@ for (local n=1;n<=64;++n) {
     T.rejects(@() T.parse("/",extra,"GET",lim),431,"fields over "+n)
 }
 T.section("header case, whitespace and duplicate policy")
+T.equal(S.trim(" \t x \t y \t"),"x \t y","horizontal whitespace only")
+T.equal(S.trim(" \r\na\0b\n\t"),"\r\na\0b\n","preserve non-OWS bytes")
+T.equal(S.list(" one,\t two  ,three ").join("/"),"one/two/three","trim each member")
+foreach (value in ["",",",",a","a,","a,,b","a, \t ,b","a,\rb","a\0,b"])
+    T.rejects(@() S.list(value),400,"invalid list member")
 foreach (name in ["Host","Content-Length","Transfer-Encoding","Cookie","Authorization",
                   "Sec-WebSocket-Key","Accept","Accept-Language","Accept-Encoding","Cache-Control",
                   "If-None-Match","Sec-WebSocket-Protocol","Connection"]) {
@@ -156,6 +174,12 @@ local policy=S.Security({}), prepared=S.Response().text("ok")
 policy.apply(prepared,{secure=false,origin=null,preflight=false,cacheable=true})
 local encode=@() S.serialize(prepared,"HTTP/1.1",true,S.defaults)
 local original=encode()
+foreach (bad in [null, false, 0, [], {}]) {
+    local key=S.Response().header(bad,"no-store")
+    local value=S.Response().header("Cache-Control",bad)
+    T.rejects(@() S.serialize(key,"HTTP/1.1",true,S.defaults),"invalid response header","non-string key")
+    T.rejects(@() S.serialize(value,"HTTP/1.1",true,S.defaults),"invalid response header","non-string value")
+}
 foreach (pair in prepared.headers) {
     local key=pair[0], value=pair[1]
     T.check(original.find(key+": "+value+"\r\n")!=null,"original "+key)
@@ -181,4 +205,26 @@ T.check(explicit.find("dAtE: "+date+"\r\n")!=null && explicit.find("\r\nDate: ")
 prepared.headers.pop()
 local before=S.httpDate(GLib.DateTime.new_now_utc()), actual=encode(), after=S.httpDate(GLib.DateTime.new_now_utc())
 T.check(actual.find("Date: "+before+"\r\n")!=null || actual.find("Date: "+after+"\r\n")!=null,"UTC date")
+
+T.section("default wire headers are isolated across responses")
+foreach (mime in ["application/json","text/plain; charset=utf-8"]) {
+    foreach (name in ["Content-Type","content-type","CoNtEnT-tYpE"]) {
+        local raw=name+": "+mime
+        local pair=S.parseResponseField(raw)
+        T.check(pair[0]=="content-type" && pair[1]==mime,"parsed "+raw)
+        pair[0]="other"
+        pair[1]="changed"
+        T.equal(S.parseResponseField(raw).join(": "),"content-type: "+mime,"fresh pair")
+        local reply=S.Response().header(name,mime)
+        local render=@() S.serialize(reply,"HTTP/1.1",true,S.defaults)
+        T.check(render().contains("\r\n"+raw+"\r\n"),"preserve original casing")
+        reply.headers[0][1]=mime+"\0"
+        T.rejects(render,"invalid response header","embedded NUL on cached key")
+        reply.headers[0][1]=mime
+        reply.header("content-type",mime)
+        T.rejects(render,"reserved or repeated header","duplicate across case variants")
+    }
+}
+foreach (bad in ["X-Frame-Options: DENY\0","Cache-Control: no-store\n","Content-Type : application/json"])
+    T.rejects(@() S.parseResponseField(bad),"invalid upstream header","invalid variant")
 T.finish()

@@ -15,6 +15,45 @@ local response=function(streaming) {
     return res
 }
 local suite=async function() {
+    T.section("bounded immediate writes and backpressure")
+    local Writable=class extends T.Pipe {
+        attempts=0
+        retries=0
+        first=null
+        accept=0
+        function try_write(bytes) {
+            ++attempts
+            first=bytes
+            if (accept<0) throw "closed"
+            if (accept) sent.append(bytes.get_data().slice(0,accept))
+            return accept
+        }
+        function write_bytes_async(bytes,priority) {
+            if (first && !accept && !retries)
+                T.check(bytes==first,"retry the same buffer")
+            ++retries
+            return base.write_bytes_async(bytes,priority)
+        }
+    }
+    foreach (n in [-1,0,3,fixedBody.len()]) {
+        local pipe=Writable(["r"],2), conn=S.Stream(pipe,S.defaults), error=null
+        pipe.accept=n
+        try {await conn.send(fixedBody)} catch(e) {error=e}
+        T.check(error==(n<0?"closed":null) && pipe.output()==(n<0?"":fixedBody),"exact prefix "+n)
+        T.check(pipe.attempts==1 && !conn.writing && conn.pendingWrite==null,"single attempt "+n)
+        if (n<0) continue
+        local retries=pipe.retries
+        await conn.send("s")
+        T.check(pipe.attempts==1 && pipe.retries==retries+1,"follow-up write yields")
+        await conn.fill()
+        pipe.accept=1
+        await conn.send("t")
+        T.check(pipe.attempts==2 && pipe.output()==fixedBody+"st","new read allows one write")
+    }
+    local largePipe=Writable(), large=S.Stream(largePipe,S.defaults)
+    await large.send(T.repeat("x",32769))
+    T.check(!largePipe.attempts && largePipe.retries==2,"large sends stay asynchronous")
+
     T.section("interrupted responses at every byte, fixed and streaming")
     local req=T.parse()
     foreach (streaming in [true,false]) {
@@ -136,6 +175,39 @@ local suite=async function() {
         T.check(conn.pendingRead==null && conn.pendingWrite==null && conn.pendingControl==null,
                 "operation references cleared")
         T.check(!conn.writing && conn.timer==null && pipe.closes==1 && released==1,"released once")
+    }
+
+    T.section("stream deadlines across phase changes");
+    {
+        local pipe=Pending(), conn=S.Stream(pipe,S.defaults,"127.0.0.1")
+        conn.arm(25)
+        local first=conn.timer
+        conn.arm(5000)
+        local extended=conn.deadline
+        T.check(conn.timer==first,"keep an earlier wakeup")
+        local read=conn.fill().then(@(_) null,@(err) err)
+        await T.until(@() conn.timer!=first,"recheck extended deadline")
+        T.check(!conn.expired && conn.timer!=null && conn.deadline==extended &&
+                conn.pendingRead==pipe.reader,"an early wakeup preserves the pending read")
+        local second=conn.timer
+        conn.arm(10)
+        T.check(conn.timer!=second,"bring forward a later wakeup")
+        await T.until(@() conn.expired,"shortened deadline")
+        local error=await read
+        T.check(error!=null && pipe.closes==1 && conn.pendingRead==null &&
+                conn.timer==null && conn.deadline==null,"shorter deadline cancels exactly once")
+    }
+    {
+        local conn=T.stream([])
+        conn.arm(5000)
+        conn.arm(10000)
+        conn.disarm()
+        T.check(conn.timer==null && conn.deadline==null && !conn.expired,"disarm after extension")
+        conn.arm(5000)
+        conn.deadline=GLib.get_monotonic_time()
+        local error=null
+        try {conn.arm(10000)} catch (e) {error=e}
+        T.check(error=="closed" && conn.expired && conn.timer==null,"cannot extend an expired deadline")
     }
 
     T.section("late read completions after cancellation")

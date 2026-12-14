@@ -951,6 +951,9 @@ return function(S) {
             })
         }
     }
+    if ("inline_async" in sqgi)
+        foreach (name in ["dispatch","invoke","exchange"])
+            S.Server[name] <- sqgi.inline_async(S.Server[name])
     // Choose the process boundary independently from the HTTP policy.
     // Standalone servers retain all strict HTTP checks on both platforms.
     S.StandaloneServer <- class extends S.Server {

@@ -122,6 +122,11 @@ return function(S) {
     }
     local referrers=["no-referrer","no-referrer-when-downgrade","origin","origin-when-cross-origin",
         "same-origin","strict-origin","strict-origin-when-cross-origin","unsafe-url"]
+    local privateFields={
+        cookie=true, authorization=true, ["proxy-authorization"]=true,
+        ["www-authenticate"]=true, ["proxy-authenticate"]=true,
+        ["authentication-info"]=true, ["proxy-authentication-info"]=true
+    }
     S.Security <- class {
         common=null
         hsts=null
@@ -215,13 +220,14 @@ return function(S) {
             }
             return plan
         }
-        function apply(res,plan) {
-            local cache=null
+        function apply(res,plan,keepExisting=false) {
+            local cache=null, present=keepExisting?{}:null
             local eligible=("cacheable" in plan) && plan.cacheable &&
                 (res.code==200 || res.code==203 || res.code==204 || res.code==206 || res.code==304) &&
                 !(plan.origin && cors && cors.credentials)
             foreach (field in res.headers) {
                 local name=field[0].tolower()
+                if (present) present[name]<-true
                 if (name=="cache-control") {
                     if (cache!=null) throw "duplicate Cache-Control"
                     cache=field
@@ -231,17 +237,18 @@ return function(S) {
                         res.issuedCookies[field]!=field[1])) throw "use cookie or clear_cookie"
                     eligible=false
                 }
-                if (name=="cookie" || name=="authorization" || name=="proxy-authorization" ||
-                    name=="www-authenticate" || name=="proxy-authenticate" ||
-                    name=="authentication-info" || name=="proxy-authentication-info") eligible=false
+                if (eligible && name in privateFields) eligible=false
                 if (cors && name.find("access-control-")==0) throw "CORS headers managed by security policy"
             }
+            local varyCredentials=false
             if (cache==null) res.header("Cache-Control","no-store")
             else if (!eligible) cache[1]="no-store"
-            else if (typeof cache[1]!="string" || !S.trim(cache[1]).len()) throw "empty Cache-Control"
-            // A cache can serve a previously stored anonymous representation
-            // without ever contacting the server for the signed-in request.
-            local varyCredentials=eligible && cache!=null && S.trim(cache[1]).tolower()!="no-store"
+            else {
+                local value=typeof cache[1]=="string"?S.trim(cache[1]):""
+                if (!value.len()) throw "empty Cache-Control"
+                // A cache can serve an anonymous response for a signed-in request.
+                varyCredentials=value.tolower()!="no-store"
+            }
             if (cors || varyCredentials) {
                 local fields=cors?["Origin"]:[]
                 if (varyCredentials) fields.extend(["Cookie","Authorization"])
@@ -249,8 +256,10 @@ return function(S) {
                     fields.extend(["Access-Control-Request-Method","Access-Control-Request-Headers"])
                 vary(res,fields)
             }
-            foreach (pair in common) res.header(pair[0],pair[1])
-            if (hsts && plan.secure) res.header("Strict-Transport-Security",hsts)
+            foreach (pair in common)
+                if (!present || !(pair[0].tolower() in present)) res.header(pair[0],pair[1])
+            if (hsts && plan.secure && (!present || !("strict-transport-security" in present)))
+                res.header("Strict-Transport-Security",hsts)
             if (!plan.origin) return
             res.header("Access-Control-Allow-Origin",plan.origin)
             if (cors.credentials) res.header("Access-Control-Allow-Credentials","true")

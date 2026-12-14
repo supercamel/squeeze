@@ -29,6 +29,23 @@ local failRead=async function(pieces,settings,expected,label) {
     T.equal(error,expected,label)
 }
 local suite=async function() {
+    T.section("binary strings fill the HTTP buffer and block consumers retain GBytes")
+    local direct=T.stream([])
+    local calls=0
+    direct.input={
+        async function read_string_async(n) {
+            T.equal(n,16384,"read bound")
+            return ++calls==1?payload:""
+        }
+        async function read_bytes_async(n,priority) {return GLib.Bytes.new("block")}
+    }
+    await direct.fill()
+    T.equal(await direct.exact(payload.len()),payload,"binary string survived")
+    T.equal((await direct.readBlock()).get_data(),"block","unchanged block type")
+    local eof=null
+    try {await direct.fill()} catch (e) {eof=e}
+    T.check(eof=="eof" && !direct.pendingRead && calls==2,"cleared at EOF")
+
     T.section("every single cut and uniform read size across two requests")
     foreach (i,pair in cases) {
         local data=pair[0]+tail
@@ -97,6 +114,25 @@ local suite=async function() {
     local stuck=T.stream([],{},0), error=null
     try {await stuck.send("x")} catch (e) {error=e}
     T.check(error=="write failed" && !stuck.writing,"zero progress resets writer")
+    T.section("direct awaits respect stream overrides")
+    local Observed=class extends S.Stream {
+        reads=0
+        writes=0
+        function fill() {
+            ++reads
+            return base.fill()
+        }
+        function send(data) {
+            ++writes
+            return base.send(data)
+        }
+    }
+    local observed=Observed(T.Pipe([tail]),S.limits({}))
+    local request=await observed.readHead()
+    await observed.reply(request,S.Response().text("ok"),true)
+    observed.disarm()
+    T.check(observed.reads==1 && observed.writes==1,"fill and send overrides")
+    T.check(observed.raw.output().slice(-2)=="ok","overridden send finished")
     T.section("HTTP/1.x streaming, HEAD and connection flags")
     foreach (v in ["HTTP/1.0","HTTP/1.1"]) foreach (method in ["GET","HEAD"])
         foreach (streaming in [false,true]) foreach (width in [1,3,127,32768]) {

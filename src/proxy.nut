@@ -17,7 +17,8 @@ return function(S) {
                 local ip=host=="[::1]"?"::1":"127.0.0.1"
                 local names=ip=="::1"?[url]:["http://127.0.0.1:"+port,"http://localhost:"+port]
                 local address=Gio.InetSocketAddress.new(Gio.InetAddress.new_from_string(ip),port)
-                return {address=address,authority=url.slice(7),names=names,idle=[],retryAt=0,due=0,checking=false,healthy=null}
+                return {address=address,authority=url.slice(7),names=names,idle=[],waiting=[],
+                    preferReuse=false,retryAt=0,due=0,checking=false,healthy=null}
             }
         }
         throw "expected a loopback HTTP origin with an explicit port"
@@ -54,33 +55,50 @@ return function(S) {
     // Share the server's bounded line reader, partial writes and cancellable
     // GIO operations. Response framing differs from incoming request framing.
     local Upstream=class extends S.Stream {
+        // Parse complete status and header lines without a task per line.
+        // The stream reader handles lines split across reads.
+        function bufferedLine(limit) {
+            local end=buffered.find("\r\n",offset)
+            if (end==null) return null
+            if (end+2-offset>limit) S.fail(502)
+            local raw=buffered.slice(offset,end)
+            if (!S.field(raw)) throw "invalid upstream header"
+            offset=end+2
+            return raw
+        }
         async function readFields(budget) {
+            // The blank line can be followed by arbitrary body bytes.
+            // Only search for a block when the first line is nonempty.
+            if (offset<buffered.len() && buffered[offset]!=13) {
+                local end=buffered.find("\r\n\r\n",offset)
+                if (end!=null) {
+                    budget.bytes-=end+4-offset
+                    if (budget.bytes<0) S.fail(502)
+                    local lines=buffered.slice(offset,end).split("\r\n",budget.count+1)
+                    budget.count-=lines.len()
+                    if (budget.count<0) throw "too many upstream headers"
+                    offset=end+4
+                    foreach (i,raw in lines) lines[i]=S.parseResponseField(raw)
+                    return lines
+                }
+            }
             local fields=[]
             while (true) {
-                // A single read usually holds all the fields. Only suspend
-                // for a split line. Validate even fields we will discard.
-                local end=buffered.find("\r\n",offset), raw
-                if (end==null) raw=await line(budget.bytes,502)
-                else {
-                    if (end+2-offset>budget.bytes) S.fail(502)
-                    raw=buffered.slice(offset,end)
-                    if (!S.field(raw)) throw "invalid upstream header"
-                    offset=end+2
-                }
+                local raw=bufferedLine(budget.bytes)
+                if (raw==null) raw=await line(budget.bytes,502)
                 budget.bytes-=raw.len()+2
                 if (!raw.len()) return fields
-                local colon=raw.find(":")
-                if (--budget.count<0 || colon==null) throw "invalid upstream header"
-                local name=raw.slice(0,colon)
-                if (!S.token(name)) throw "invalid upstream header"
-                fields.append([name.tolower(),S.trim(raw.slice(colon+1))])
+                if (--budget.count<0) throw "too many upstream headers"
+                fields.append(S.parseResponseField(raw))
             }
         }
         async function readResponse() {
             // Informational responses share a single header budget.
             local budget={bytes=limits.headerBytes,count=limits.headers}
             while (true) {
-                local status=await line(budget.bytes,502)
+                if (offset==buffered.len()) await fill()
+                local status=bufferedLine(budget.bytes)
+                if (status==null) status=await line(budget.bytes,502)
                 budget.bytes-=status.len()+2
                 if (status.len()<12 || (status.slice(0,9)!="HTTP/1.1 " &&
                     status.slice(0,9)!="HTTP/1.0 ") || (status.len()>12 && status[12]!=32))
@@ -137,6 +155,9 @@ return function(S) {
             }
         }
     }
+    if ("inline_async" in sqgi)
+        foreach (name in ["readResponse","readFields"])
+            Upstream[name] <- sqgi.inline_async(Upstream[name])
 
     local location=function(value,origin,host) {
         local lower=value.tolower()
@@ -163,12 +184,15 @@ return function(S) {
     }
     local response=function(head,origin,req,res,settings,encoding) {
         local fields=head.fields, code=head.code
-        local skip=clone hop
-        foreach (pair in fields) if (pair[0]=="connection")
+        // Copy the hop-by-hop set only when Connection adds per-response names.
+        local skip=hop
+        foreach (pair in fields) if (pair[0]=="connection") {
+            if (skip==hop) skip=clone hop
             foreach (name in S.list(pair[1].tolower())) {
                 if (name=="close") head.persistent=false
                 skip[name]<-true
             }
+        }
         local mime="application/octet-stream", length=null, chunked=false, seen={}, accel=null
         foreach (pair in fields) {
             local name=pair[0], value=pair[1]
@@ -191,10 +215,11 @@ return function(S) {
                 continue
             }
             if (name=="set-cookie" && !settings.cookies) continue
+            // The parser hands us a fresh pair, even for a default field.
             if (name=="location" || name=="content-location")
-                value=location(value,origin,req.headers.host)
-            if (name=="set-cookie") value=hostCookie(value)
-            res.header(name,value)
+                pair[1]=location(value,origin,req.headers.host)
+            if (name=="set-cookie") pair[1]=hostCookie(value)
+            res.headers.append(pair)
         }
         if (res) res.status(code)
         return {mime=mime,accel=accel,length=length,chunked=chunked,
@@ -292,11 +317,7 @@ return function(S) {
     // its own policy. Keep the usual cache restrictions and Origin checks.
     local Browser=class extends S.Security {
         function apply(res,plan) {
-            local present={}, count=res.headers.len()
-            foreach (pair in res.headers) present[pair[0].tolower()]<-true
-            base.apply(res,plan)
-            for (local i=res.headers.len()-1;i>=count;--i)
-                if (res.headers[i][0].tolower() in present) res.headers.remove(i)
+            base.apply(res,plan,true)
         }
     }
 
@@ -442,17 +463,50 @@ return function(S) {
             !stream.raw.get_socket().condition_check(io.in|io.hup|io.err)
     }
     local idleCount=0
+    // A burst can fill the idle pool and immediately empty it again. Only
+    // after discarding a reusable connection, give the next replies a brief
+    // chance to satisfy new requests. A slow backend resumes normal dialing.
+    local handoffMs=2
+    local waitForReturn=function(origin) {
+        local waiter={ready=sqgi.Task(),timer=null}
+        waiter.timer=sqgi.timeout_add(handoffMs,function() {
+            origin.preferReuse=false
+            origin.waiting.remove(origin.waiting.find(waiter))
+            waiter.ready.resolve(null)
+            return false
+        })
+        origin.waiting.append(waiter)
+        return waiter.ready
+    }
     local release=function(origin,stream,settings,reply) {
-        if (idleCount>=128 || !settings.pool || !reply.persistent || reply.length==null ||
-            origin.idle.len()>=settings.pool || !clean(stream)) {stream.abort();return}
+        if (!settings.pool || !reply.persistent || reply.length==null || !clean(stream)) {
+            stream.abort()
+            return
+        }
+        if (origin.idle.len()>=settings.pool) {
+            origin.preferReuse=true
+            stream.abort()
+            return
+        }
         stream.disarm()
         stream.buffered=""
         stream.offset=0
+        if (origin.waiting.len()) {
+            local next=origin.waiting.remove(0)
+            sqgi.source_remove(next.timer)
+            next.ready.resolve(stream)
+            return
+        }
+        if (idleCount>=128) {stream.abort();return}
         origin.idle.append(stream)
         ++idleCount
         stream.onAbort=function() {
             local i=origin.idle.find(stream)
-            if (i!=null) {origin.idle.remove(i);--idleCount}
+            if (i!=null) {
+                origin.idle.remove(i)
+                --idleCount
+                origin.preferReuse=false
+            }
         }
         stream.arm(5000)
     }
@@ -570,7 +624,16 @@ return function(S) {
                         idle.onAbort=null
                         idle.disarm()
                         if (clean(idle)) upstream=idle
-                        else idle.abort()
+                        else {idle.abort();origin.preferReuse=false}
+                    }
+                    // Bound the queue by the configured pool size and spend
+                    // at most a tenth of the original handler budget waiting.
+                    if (!upstream && origin.preferReuse && origin.waiting.len()<site.pool &&
+                        policy.handlerMs>=10*handoffMs) {
+                        upstream=await waitForReturn(origin)
+                        if (timer==null || req.cancelled) throw "expired"
+                        // A peer may close or send more bytes before we resume.
+                        if (upstream && !clean(upstream)) {upstream.abort();upstream=null}
                     }
                     if (!upstream) {
                         try {
@@ -624,4 +687,6 @@ return function(S) {
             },reply.mime,reply.length)
         }
     }
+    if ("inline_async" in sqgi)
+        S.ReverseProxy.forward <- sqgi.inline_async(S.ReverseProxy.forward)
 }

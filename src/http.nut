@@ -48,20 +48,15 @@ return function(S) {
         local code=err.httpError
         return typeof code=="integer" && code>=400 && code<=599?code:500
     }
-    local digit = @(c) c >= 48 && c <= 57
-    local alpha = @(c) (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
-    local hex = function(c) {
-        if (digit(c)) return c-48
-        if (c >= 65 && c <= 70) return c-55
-        if (c >= 97 && c <= 102) return c-87
-        return -1
-    }
-    // One lookup per ordinary ASCII byte, without per-byte string allocation.
+    // Cover every wire byte, including non-ASCII input.
+    local hex=array(256,-1)
+    foreach (i,c in "0123456789abcdef") hex[c]=i
+    foreach (i,c in "ABCDEF") hex[c]=10+i
     local alnum=array(127,false)
-    for (local i=0;i<127;++i) alnum[i]=alpha(i) || digit(i)
+    foreach (c in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") alnum[c]=true
     local tokenChars=clone alnum, targetChars=clone alnum
     foreach (c in "!#$%&'*+-.^_`|~") tokenChars[c]=true
-    foreach (c in "-._~!$&'()*+,;=:@/?") targetChars[c]=true
+    foreach (c in "-._~!$%&'()*+,;=:@/?") targetChars[c]=true
     local token = function(s) {
         if (typeof s != "string" || !s.len()) return false
         foreach (c in s) if (c<33 || c>126 || !tokenChars[c]) return false
@@ -74,34 +69,34 @@ return function(S) {
         return true
     }
     S.field <- field
-    S.trim <- function(s) {
-        local i=0, j=s.len()
-        while (i<j && (s[i]==32 || s[i]==9)) ++i
-        while (j>i && (s[j-1]==32 || s[j-1]==9)) --j
-        return i==0 && j==s.len()?s:s.slice(i,j)
-    }
+    // HTTP optional whitespace is exactly SP and HTAB.
+    S.trim <- @(s) s.strip(" \t")
     S.list <- function(s) {
         local result=[], start=0
-        for (local i=0; i<=s.len(); ++i) {
-            if (i<s.len() && s[i]!=44) continue
-            local item = S.trim(s.slice(start,i))
+        while (true) {
+            local comma=s.find(",",start)
+            local item=S.trim(comma==null?s.slice(start):s.slice(start,comma))
             if (!token(item)) fail()
             result.append(item)
-            start=i+1
+            if (comma==null) return result
+            start=comma+1
         }
-        return result
     }
     // Compare before multiplication, even for inputs exceeding 64-bit integers.
     S.number <- function(s, radix, limit, status=413) {
         if (!s.len()) fail()
         local n=0
         foreach (c in s) {
-            local d=hex(c)
+            local d=hex[c]
             if (d < 0 || d >= radix) fail()
             if (d>limit || n>(limit-d)/radix) fail(status)
             n=n*radix+d
         }
         return n
+    }
+    local validLabel = function(label) {
+        foreach (c in label) if (c!=45 && !alnum[c]) return false
+        return true
     }
     local authority = function(host) {
         if (typeof host!="string" || !host.len() || !field(host)) fail()
@@ -113,36 +108,33 @@ return function(S) {
             if (!ip || ip.get_family()!=Gio.SocketFamily.ipv6) fail()
             end=bracket+1
         } else {
-            local label=0
-            while (end<host.len() && host[end]!=58) {
-                local c=host[end]
-                if (c==46) {
-                    if (!label || host[end-1]==45) fail()
-                    label=0
-                } else {
-                    if (!(alnum[c] || (c==45 && label>0)) || ++label>63) fail()
-                }
-                ++end
+            local colon=host.find(":")
+            end=colon==null?host.len():colon
+            if (!end || end>254) fail()
+            // An absolute domain may end in one root dot.
+            local domain=host.slice(0,host[end-1]==46?end-1:end)
+            foreach (label in domain.split(".")) {
+                if (!label.len() || label.len()>63 || label[0]==45 ||
+                    label[label.len()-1]==45 || !validLabel(label)) fail()
             }
-            if (!end || end>254 || host[end-1]==45) fail()
         }
         if (end<host.len() && (host[end]!=58 || !S.number(host.slice(end+1),10,65535,400))) fail()
     }
     S.authority <- authority
-    local target = function(s,method) {
-        if (s=="*" && method=="OPTIONS") return {path=s,query=""}
-        if (!s.len() || s[0]!=47) fail()
-        local q=s.find("?"), end=q==null?s.len():q
+    local targetText = function(s) {
+        foreach (c in s) if (c<33 || c>126 || !targetChars[c]) return false
+        return true
+    }
+    local checkSegments = function(s,end) {
         local dots=0
         for (local i=0; i<s.len(); ++i) {
             local c=s[i]
-            if (c<33 || c>126 || c==35 || c==92) fail()
             if (c==37) {
                 if (i+2>=s.len()) fail()
-                local a=hex(s[++i]), b=hex(s[++i])
+                local a=hex[s[++i]], b=hex[s[++i]]
                 c=a*16+b
                 if (a<0 || b<0 || c<32 || c==127 || (i<end && (c==47 || c==92))) fail()
-            } else if (!targetChars[c]) fail()
+            }
             if (i<end) {
                 if (c==47) {
                     if (dots==1 || dots==2) fail()
@@ -152,6 +144,13 @@ return function(S) {
             }
         }
         if (dots==1 || dots==2) fail()
+    }
+    local target = function(s,method) {
+        if (s=="*" && method=="OPTIONS") return {path=s,query=""}
+        if (!s.len() || s[0]!=47 || !targetText(s)) fail()
+        local q=s.find("?"), end=q==null?s.len():q
+        // Only an escape or a segment starting with a dot needs decoding checks.
+        if (s.find("%")!=null || s.find("/.")!=null) checkSegments(s,end)
         return {path=s.slice(0,end),query=q==null?"":s.slice(q+1)}
     }
     S.parseHead <- function(lines,lim) {
@@ -308,17 +307,34 @@ return function(S) {
     }
     // Prepare only the built-in defaults, never application or request data.
     // Match BOTH immutable strings, since applications can edit header pairs.
-    local fixed=null
-    local defaultHeaders=function() {
-        local pairs=S.Security({}).common, result={}
+    local outgoing=null, incoming=null
+    local prepareDefaults=function() {
+        local pairs=S.Security({}).common, encoded={}, parsed={}
         pairs.append(["Cache-Control","no-store"])
         pairs.append(["Content-Type","text/plain; charset=utf-8"])
+        pairs.append(["Content-Type","application/json"])
         foreach (pair in pairs) {
             local k=pair[0], v=pair[1]
             if (!token(k) || !field(v)) throw "invalid default header"
-            result[k]<-{name=k.tolower(),value=v,line=k+": "+v+"\r\n"}
+            local name=k.tolower()
+            foreach (key in [k,name]) {
+                local raw=key+": "+v
+                if (!(key in encoded)) encoded[key]<-{name=name,lines={}}
+                encoded[key].lines[v]<-raw+"\r\n"
+                parsed[raw]<-[name,v]
+            }
         }
-        return result
+        outgoing=encoded
+        incoming=parsed
+    }
+    S.parseResponseField <- function(raw) {
+        if (incoming==null) prepareDefaults()
+        if (raw in incoming) return clone incoming[raw]
+        local colon=raw.find(":")
+        if (colon==null || !field(raw)) throw "invalid upstream header"
+        local name=raw.slice(0,colon)
+        if (!token(name)) throw "invalid upstream header"
+        return [name.tolower(),S.trim(raw.slice(colon+1))]
     }
     S.serialize <- function(res,version,keep,lim,multiplexed=false) {
         if (version!="HTTP/1.1" && version!="HTTP/1.0") throw "invalid response version"
@@ -332,23 +348,25 @@ return function(S) {
         local reason=code in S.reason?S.reason[code]:""
         local status=version+" "+code+" "+reason+"\r\n"
         local lines=[status], size=status.len()+2, seen={}
-        if (fixed==null) fixed=defaultHeaders()
+        if (outgoing==null) prepareDefaults()
         foreach (pair in res.headers) {
             local k=pair[0], v=pair[1]
-            local known=typeof k=="string" && k in fixed?fixed[k]:null
+            local known=k in outgoing?outgoing[k]:null
             local name
-            if (known && typeof v=="string" && v==known.value) {
+            if (known && v in known.lines) {
                 name=known.name
-                lines.append(known.line)
+                local line=known.lines[v]
+                lines.append(line)
+                size+=line.len()
             } else {
                 if (!token(k) || !field(v)) throw "invalid response header"
                 name=k.tolower()
+                size+=k.len()+v.len()+4
                 lines.append(k).append(": ").append(v).append("\r\n")
             }
             if (name in reserved || (name in seen && name!="set-cookie"))
                 throw "reserved or repeated header"
             seen[name]<-true
-            size+=k.len()+v.len()+4
             if (size>lim.headerBytes) throw "response headers too large"
         }
         if (!("date" in seen)) lines.append(currentDate())
