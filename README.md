@@ -23,6 +23,8 @@ With an HTTP app on port 8081, run `sudo squeeze init` and accept the defaults. 
 
 ## Try it locally
 
+[Download the developer CLI](https://squeeze.ooblerg.xyz/#desktop) for Linux x86-64, Linux ARM64 or Windows x64. It includes SQGI. Open it to try the localhost demo, or [run and package your own app](docs/start/portable.md).
+
 Here's a complete Squeeze app. The `:name` part of the URL becomes `req.params.name`, and the string you return is what the browser displays.
 
 ```squirrel

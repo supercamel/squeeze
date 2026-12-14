@@ -2,8 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Install Squeeze, an HTTPS reverse proxy and Squirrel application server, on Ubuntu 24.04 LTS.">
-<title>Squeeze · Ubuntu packages</title>
+<meta name="description" content="Install the Squeeze HTTPS service with APT or download the developer CLI for Linux and Windows.">
+<title>Squeeze · Downloads</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f7ec;color:#173928;font:17px/1.55 system-ui,sans-serif}
@@ -32,6 +32,10 @@ footer{border-top:1px solid #c5ceba;padding:24px 0 40px;flex-wrap:wrap}
 button{background:#d2ed55;color:#103927;border:none;border-radius:6px;padding:.55em .9em;cursor:pointer;font:600 14px system-ui}
 .install{display:flex;align-items:center;gap:8px;justify-content:space-between}
 details{margin-top:18px}
+.downloads{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
+.downloads a{background:#d2ed55;text-decoration:none;padding:10px 16px;border-radius:7px;font-weight:600}
+.downloads a:hover{text-decoration:underline}
+#desktop{border-top:1px solid #c5ceba;padding-top:4px}
 summary{cursor:pointer;font-weight:600}
 </style>
 <script defer src="/copy.js"></script>
@@ -57,7 +61,7 @@ summary{cursor:pointer;font-weight:600}
 </g></g>
 </svg>
 </header>
-<aside><b>Ubuntu Noble</b> &nbsp;·&nbsp; @ARCHES@ &nbsp;·&nbsp; <a href="/apt/dists/noble/InRelease">Signed release</a></aside>
+<aside><a href="#desktop">Developer CLI for Linux and Windows ↓</a> &nbsp;·&nbsp; <b>Ubuntu Noble</b> &nbsp;·&nbsp; @ARCHES@ &nbsp;·&nbsp; <a href="/apt/dists/noble/InRelease">Signed release</a></aside>
 <section>
 <h2>1. Install Squeeze</h2>
 <p>Run this command on Ubuntu 24.04. It checks the signing key, adds the APT repository and installs Squeeze. You choose when to start the service.</p>
@@ -82,6 +86,23 @@ return function(server) {
     server.proxy("cloud.example.com", "http://localhost:8082")
 }</pre>
 <p>Check the proposed settings with <code>sudo squeeze config --diff</code>. If you change the listening ports, run <code>sudo squeeze restart</code>. For a new mapping on the same ports, use <code>sudo squeeze reload</code>.</p>
+</section>
+<section id="desktop">
+<h2>Run a Squirrel app locally</h2>
+<p>Download the developer CLI with its own runtime. Start it to try the demo at <code>http://127.0.0.1:8080</code>, or run your own <code>site.nut</code>. For a managed HTTPS service, use APT above.</p>
+<div class="downloads">
+<a href="/downloads/Squeeze-x86_64.AppImage">Linux x86-64 · AppImage</a>
+<a href="/downloads/Squeeze-aarch64.AppImage">Linux ARM64 · AppImage</a>
+<a href="/downloads/Squeeze-Setup.exe">Windows x64 · Installer</a>
+</div>
+<p>On Linux, make the AppImage executable. On Windows, run the per-user installer and open Squeeze from Start.</p>
+<pre><span># Linux x86-64 · change x86_64 to aarch64 for ARM64</span>
+chmod +x Squeeze-x86_64.AppImage
+./Squeeze-x86_64.AppImage run site.nut
+
+<span># Windows PowerShell</span>
+&amp; "$env:LOCALAPPDATA\Squeeze\Squeeze-console.exe" run site.nut</pre>
+<p>To update, download the latest build and replace the AppImage or rerun Setup. See <a href="/downloads/release.txt">version and source commit</a>, <a href="/downloads/SHA256SUMS">SHA-256 checksums</a>, <a href="/downloads/SHA256SUMS.asc">OpenPGP signature</a> and <a href="https://github.com/supercamel/squeeze/blob/main/docs/start/portable.md">verification and packaging instructions</a>.</p>
 </section>
 </main>
 <footer><b>Served by Squeeze</b><div class="group">@DEBS@</div></footer>

@@ -98,3 +98,11 @@ Ooblerg checks GitHub for new signed source tags every 15 minutes. The server ha
 3. The publisher moves one symlink to activate the complete directory. A failure before this step leaves the previous archive in service. No listener restart is required. Publishing a package never installs it on client systems.
 
 For diagnostics, run `systemctl list-timers squeeze-build.timer` and `journalctl -u squeeze-build.service -u squeeze-archive.service` on the host. Administrators can retry a check with `systemctl start squeeze-build.service`. The signing job is triggered automatically on success. Maintain the toolchains, pinned trust anchor and signing account separately from the source checkout. Back up the signing key offline and plan its rotation before expiry.
+
+## How desktop releases follow APT
+
+After a successful archive check, `squeeze-portable-build.service` exports the active release commit from the local Git mirror. It runs offline with the build account and pre-provisioned sqgipkg3 runtime trees. Each release assembles new AppImages with the same SQGI 0.3.17 runtimes as APT and rebuilds the per-user NSIS installer. Native x86-64, QEMU ARM64 and the extracted Windows launcher under Wine must each pass version, help, manifest and loopback HTTP checks.
+
+The isolated `squeeze-portable-publish.service` compares the revision with the active APT release, signs the SHA-256 list including the version and commit, verifies the signature and atomically switches the downloads directory. Failed builds leave the previous desktop set active. The next timer run retries. APT publication completes independently.
+
+For setup and logs see the [release host instructions](https://github.com/supercamel/squeeze/blob/main/packaging/portable/README.md). [Download and verify the developer CLI](../start/portable.md).

@@ -1,4 +1,5 @@
 [Unit]
+OnSuccess=squeeze-portable-build.service
 Description=Sign and activate Squeeze APT packages
 
 [Service]

@@ -17,7 +17,7 @@ module=$root/share/sqgi/squeeze
 install -d "$module/src" "$root/share/doc/squeeze" "$typelib" "$gir"
 install -Dm644 examples/service/server.nut "$module/examples/service/server.nut"
 install -m644 VERSION squeeze.nut "$module/"
-install -m644 src/*.nut src/admin.py "$module/src/"
+install -m644 src/*.nut src/admin.py src/package.py "$module/src/"
 install -m644 README.md REFERENCE.md PRODUCTION.md LIMITS.md SECURITY-REGRESSIONS.md "$root/share/doc/squeeze/"
 demos=$root/share/doc/squeeze/examples
 install -d "$demos/embedded"

@@ -42,6 +42,7 @@ extra_javascript:
 nav:
   - Overview: index.md
   - Get started:
+      - Developer downloads: start/portable.md
       - Windows with Ooblerg: start/windows.md
       - Run a web service: start/tutorial.md
       - Embed HTTP in your app: start/embed.md

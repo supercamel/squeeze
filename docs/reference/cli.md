@@ -13,6 +13,8 @@ squeeze serve app.squeeze [--port N] [--workers N]
 
 Both launch modes bind to `127.0.0.1`. The default port is 8080. Use `--port 0` for a free port. Read the actual URL from stdout. Each option takes a decimal integer and can occur only once.
 
+On Linux, use [squeeze package](../start/portable.md#package-your-own-app) to distribute a single-file app. The portable developer editions include a localhost demo, `run`, `build` and `version`. Use the Ubuntu package for supervised workers and service commands.
+
 ## Ubuntu service commands
 
 ~~~text

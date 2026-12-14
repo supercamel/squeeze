@@ -1,0 +1,39 @@
+#!/bin/bash
+# No network or execution of builder output in this signing service.
+set -euo pipefail
+umask 022
+export GNUPGHOME=/var/lib/squeeze-archive/gnupg
+base=/usr/local/lib/squeeze-archive
+root=/srv/squeeze-archive/downloads
+ready=/var/lib/squeeze-build/portable-ready
+current=/srv/squeeze-archive/current/release.txt
+if cmp -s "$current" "$root/current/release.txt"; then exit 0; fi
+work=$(mktemp -d "$root/.stage.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir public
+cd public
+for file in release.txt Squeeze-x86_64.AppImage Squeeze-aarch64.AppImage Squeeze-Setup.exe; do
+    cp -P "$ready/$file" .
+    [[ -f $file && ! -L $file && -s $file ]]
+    chmod 644 "$file"
+done
+cmp release.txt "$current"
+read -r version commit < release.txt
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $commit =~ ^[0-9a-f]{40}$ ]]
+sha256sum release.txt Squeeze-* > SHA256SUMS
+gpg --batch -u "$(cat "$base/key.fingerprint")" --armor --detach-sign SHA256SUMS
+gpgv --keyring "$base/archive.gpg" SHA256SUMS.asc SHA256SUMS
+sha256sum --check SHA256SUMS
+chmod 644 SHA256SUMS.asc
+cd ..
+target="$version-$commit"
+cmp public/release.txt "$current"
+if [[ -d $root/$target ]]; then
+    cmp public/SHA256SUMS "$root/$target/SHA256SUMS"
+else
+    mv -T public "$root/$target"
+fi
+ln -s "$target" next
+mv -Tf next "$root/current"
+echo "Published Squeeze desktop packages $version ($commit)"
