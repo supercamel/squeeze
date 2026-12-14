@@ -1,0 +1,24 @@
+{
+  "schema_version": 3,
+  "name": "MyApp",
+  "id": "org.example.myapp",
+  "version": "1.0.0",
+  "entry": "main.nut",
+  "modules": ["squeeze"],
+  "assets": [
+    {"from": "site.nut", "to": "."},
+    {"from": "public/welcome.txt", "to": "public"}
+  ],
+  "targets": {
+    "linux": {
+      "baseline": "ubuntu-24.04",
+      "desktop": {"terminal": true, "categories": ["Development"]},
+      "deb_packages": ["libglib2.0-0t64", "libgirepository-1.0-1", "libffi8", "libcairo2",
+                       "libllvm18", "libstdc++6", "libgcc-s1", "gir1.2-glib-2.0"]
+    },
+    "windows": {
+      "format": "installer", "console": true,
+      "installer": {"desktop_shortcut": false, "start_menu_shortcut": true}
+    }
+  }
+}

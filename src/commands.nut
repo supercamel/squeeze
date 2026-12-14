@@ -11,11 +11,11 @@ return function(root,vargv,portable) {
     })
     local projectMode=false
     local S=import(root+"/../squeeze.nut")
-    local project=import(root+"/project.nut")(S)
+    local project=import(root+"/project.nut")(S,root)
     local usage="squeeze new NAME\nsqueeze dev [app.nut] [--port N]\nsqueeze test\n"+
                 "squeeze run [app.nut] [--port N]\n"+
                 "squeeze build [app.nut] [--dependency relative/path ...]\n"
-    if (GLib.DIR_SEPARATOR_S=="/") usage+="squeeze package [app.nut --name NAME] [--target linux|windows] [--output DIR] [--version X.Y.Z]\n"
+    if (GLib.DIR_SEPARATOR_S=="/") usage+="squeeze package [app.nut --name NAME] [--target linux|windows] [--arch ARCH] [--output DIR] [--version X.Y.Z] [--offline|--refresh] [--locked|--write-lock]\n"
     if (vargv.len()==1 && vargv[0]=="--version") vargv=["version"]
     if (portable) {
         usage+="squeeze demo [--port N]\nsqueeze version\n"
@@ -59,7 +59,7 @@ return function(root,vargv,portable) {
         local Gio=import("Gio")
         local launcher=Gio.SubprocessLauncher.new(0)
         // A child packager must use its own SDK, outside this AppImage.
-        foreach (key in ["SQGI_APP_SHARE","SQGI_APPDIR","APPIMAGE","APPDIR","LD_LIBRARY_PATH",
+        if (portable) foreach (key in ["SQGI_APP_SHARE","SQGI_APPDIR","APPIMAGE","APPDIR","LD_LIBRARY_PATH",
                         "GI_TYPELIB_PATH","GIO_MODULE_DIR","GIO_EXTRA_MODULES","GIO_USE_TLS"])
             launcher.unsetenv(key)
         local child=launcher.spawnv(["/usr/bin/python3","-I",root+"/package.py"].extend(vargv.slice(1)))

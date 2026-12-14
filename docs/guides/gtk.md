@@ -38,7 +38,7 @@ Run `python3 tests/gtk4.py` to exercise both buttons and verify that the listene
 
 The [Android example](https://github.com/supercamel/squeeze/tree/main/examples/android) uses GTK's main loop too. The Start button creates the server and the Stop button releases it. Only the read-only root and health routes are exposed. The module is loaded from the installed SQGI runtime.
 
-From the project root, after configuring the Android SDK, JDK 21 and `sqgipkg`, run the packaging helper.
+From the project root, after configuring the Android SDK, JDK 21 and `sqgipkg3`, run the packaging helper.
 
 ~~~sh
 ./tools/android.sh build

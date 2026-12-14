@@ -18,7 +18,9 @@ The development server listens on loopback. It tries port 8080 and picks a free 
 | --- | --- |
 | `site.nut` | Register the routes and read the welcome text at startup |
 | `public/welcome.txt` | A text asset read by the root route |
-| `squeeze.json` | Application name, version and list of runtime dependencies |
+| `squeeze.json` | Project name and list of runtime files for development, deployment and packaging |
+| `sqgipkg.json` | Desktop name, version, application ID, Squirrel modules and packaging options |
+| `main.nut` | Start the packaged desktop app on loopback |
 | `test.nut` | Exercise the greeting handler without opening a port |
 | `deploy.sh` | Run tests, build and invoke the Ubuntu deployment command |
 

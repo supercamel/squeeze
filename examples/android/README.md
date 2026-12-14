@@ -8,10 +8,10 @@ Use a current SQGI installation with [Android tools](https://github.com/supercam
 
 ```json
 {
-  "platforms": {
+  "targets": {
     "android": {
       "sdk": "noble-android-r11",
-      "architectures": ["arm64-v8a", "x86_64"],
+      "arches": ["arm64-v8a", "x86_64"],
       "min_sdk": 31,
       "packages": ["extras-squeeze"],
       "permissions": ["android.permission.INTERNET"]
@@ -39,9 +39,9 @@ Keep the server alive in the GTK application and call `server.stop()` at shutdow
 Run these commands from this directory. From the repository root, `tools/android.sh build` also builds a separate copy under `build/android/consumer`.
 
 ```sh
-sqgipkg check --platform android --arch arm64-v8a
-sqgipkg check --platform android --arch x86_64
-sqgipkg build --platform android --write-lock
+sqgipkg3 check --platform android --arch arm64-v8a
+sqgipkg3 check --platform android --arch x86_64
+sqgipkg3 build --platform android --write-lock
 ```
 
 The example requires the Android SDK and JDK 21. It uses the standalone Squirrel and GIO implementation. The Android package excludes desktop worker supervision, SqGuard, SqMux and the private Linux hybrid TLS module.

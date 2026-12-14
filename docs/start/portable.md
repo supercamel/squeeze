@@ -89,4 +89,23 @@ squeeze package site.nut --name Greetings --version 1.0.1
 
 The default output directory is `dist`. Use `--output DIR` to change it. Linux builds target the host CPU. Windows installers target x64. The packaged app listens on loopback, accepts `--port N` and includes its runtime. A project includes the files declared in `squeeze.json`. An explicit script packages just that script. Keep secrets out of both.
 
-For Linux source builds outside APT, use SQGI 0.3.17, `sqgicheck`, `sqgipkg3`, Python 3, squashfs-tools, NSIS and MinGW-w64. Without the prepared SDK, sqgipkg3 fetches its dependencies. For an app that controls its own event loop see [embedding](embed.md).
+### Customize a desktop package
+
+`squeeze new` writes a standard version 3 `sqgipkg.json`. Set your own application `id` before publishing. Change the package name, version, Linux desktop categories or Windows shortcut settings there. Command-line `--name` and `--version` override the manifest for one build. Older projects without this file still use the values in `squeeze.json`.
+
+Keep your routes in `site.nut`. The desktop entry point `main.nut` starts a loopback listener and prints the local URL. `squeeze package` checks the scripts with `sqgicheck` and generates the build's asset list from `site.nut` and the explicit `dependencies` in `squeeze.json`. It leaves your source files untouched. Additional installed Squirrel libraries can go in `modules` alongside `"squeeze"`. Native dependencies need a full SDK.
+
+### Use the full sqgipkg3 toolchain
+
+For cross builds, install SQGI 0.3.17 or later with `sqgicheck`, `sqgipkg3` and the [platform build tools](https://github.com/supercamel/sqgi/blob/master/docs/packaging/sqgipkg3.md). Run the following in your project to build for Linux x86-64. Use `aarch64` for ARM64.
+
+~~~sh
+squeeze package --arch x86_64 --write-lock
+squeeze package --arch x86_64 --locked
+~~~
+
+Commit `sqgipkg.lock.json` to pin resolved packages. Keep the required archives available for future builds. Use separate output directories with `--output` when building for multiple Linux architectures. Use `--refresh` to update the Ooblerg catalogue. Refresh and lock options select the full packager. For offline desktop builds, use `squeeze-dev` with `squeeze package --offline`.
+
+With the Squeeze module installed for SQGI you can also run `sqgipkg3 explain --json -p linux` or `sqgipkg3 build -p windows` directly. The direct commands read `assets` from `sqgipkg.json`, so list extra files there when using that workflow.
+
+For an app that controls its own event loop see [embedding](embed.md). On [Android](../guides/gtk.md#android), run the server inside your app and stop it when the app shuts down.

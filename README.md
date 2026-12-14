@@ -40,7 +40,7 @@ return function(app) {
 
 From a generated project on Ubuntu, run `squeeze test` and `squeeze build` to check the app and pin its files. Then pick a destination.
 
-- **Desktop app** — Install `sudo apt install squeeze-dev`, then run `squeeze package` for a Linux AppImage or `squeeze package --target windows` for a Windows installer. Look in `dist/`.
+- **Desktop app** — Install `sudo apt install squeeze-dev`, then run `squeeze package` for a Linux AppImage or `squeeze package --target windows` for a Windows installer. Look in `dist/`. [Customize your sqgipkg3 package](docs/start/portable.md#customize-a-desktop-package).
 - **HTTPS site** — On the target machine, [deploy the project](docs/start/project.md#deploy-on-ubuntu) with `sudo squeeze deploy --domain your.domain`. Try `--domain localhost` on a fresh installation for private HTTPS.
 - **Existing backend** — Run `sudo squeeze init` and `sudo squeeze enable` to [reverse proxy an existing service](docs/deploy/service.md#try-it-on-loopback). The wizard supports multiple subdomains, VPNs and automatic certificates.
 

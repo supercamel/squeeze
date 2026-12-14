@@ -20,17 +20,17 @@ def run():
         assets = dest / "runtime"
         shutil.copytree(ROOT / "examples/android", app)
         config = json.loads((app / "sqgipkg.json").read_text())
-        assert config["platforms"]["android"]["packages"] == ["extras-squeeze"]
+        assert config["targets"]["android"]["packages"] == ["extras-squeeze"]
         assert not (app / "src/squeeze").exists()
         for abi in ("arm64-v8a", "x86_64"):
-            subprocess.run(["sqgipkg", "check", "--platform", "android", "--arch", abi],
+            subprocess.run(["sqgipkg3", "check", "--platform", "android", "--arch", abi],
                            cwd=app, check=True, timeout=45)
         module = assets / "share/sqgi/squeeze"
         (module / "src").mkdir(parents=True)
         for source in [ROOT / "squeeze.nut", *(ROOT / "src").glob("*.nut")]:
             target = module / source.relative_to(ROOT)
             shutil.copyfile(source, target)
-        # sqgipkg replaces .nut files in place, using paths relative to runtime.
+        # sqgipkg3 replaces .nut files in place, using paths relative to runtime.
         compile_script = """local GLib=import("GLib")
 foreach (name in vargv) {
     local code=compilestring(GLib.file_get_contents(name),name)

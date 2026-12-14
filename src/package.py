@@ -1,117 +1,42 @@
-"""Build a standalone, loopback-only registration with sqgipkg3 on Linux."""
+"""Validate a Squeeze project and hand its distribution to sqgipkg3."""
 import argparse
 import json
 import os
+from pathlib import Path
 import platform
-import sys
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = ["libglib2.0-0t64", "libgirepository-1.0-1", "libffi8", "libcairo2",
-            "libllvm18", "libstdc++6", "libgcc-s1", "gir1.2-glib-2.0"]
+TEMPLATES = ROOT / "src/packaging"
+SDK = Path(os.environ.get("SQUEEZE_SDK", "/usr/lib/squeeze-dev")).resolve()
+ARCH = {"aarch64": "arm64", "x86_64": "amd64"}
 
 
-def scaffold(work, name, version, assets):
-    config = {
-        "schema_version": 3, "name": name, "id": "xyz.ooblerg." + name.lower(),
-        "version": version, "entry": "main.nut", "assets": assets,
-        "targets": {
-            "linux": {"arches": ["aarch64", "x86_64"], "baseline": "ubuntu-24.04",
-                      "desktop": {"terminal": True, "categories": ["Development"]},
-                      "deb_packages": PACKAGES},
-            "windows": {"format": "installer", "console": True,
-                        "installer": {"desktop_shortcut": False, "start_menu_shortcut": True}},
-        },
-    }
-    (work / "sqgipkg.json").write_text(json.dumps(config))
+def defaults(name, version):
+    data = json.loads((TEMPLATES / "sqgipkg.json").read_text())
+    data.update(name=name, version=version, id="org.example." + name.lower().replace("-", "_"))
+    return data
 
 
 def bundle(destination):
+    """Only the Squirrel library goes into an application, never the deployment tools."""
     src = destination / "src"
     src.mkdir(parents=True)
-    for path in [ROOT / "VERSION", ROOT / "squeeze.nut", *ROOT.glob("src/*.nut"),
-                 ROOT / "src/package.py", ROOT / "src/installer.nsi"]:
-        shutil.copyfile(path, destination / path.relative_to(ROOT))
-
-
-def runtime(image):
-    # Keep the type-2 runtime from the packager while replacing the SquashFS.
-    with image.open("rb") as stream:
-        data = stream.read(4 << 20)
-    index = data.find(b"hsqs")
-    while index >= 0 and data[index + 28:index + 32] != b"\x04\0\0\0":
-        index = data.find(b"hsqs", index + 1)
-    if index < 1 or data[8:11] != b"AI\x02":
-        raise ValueError("expected a type-2 AppImage")
-    return data[:index]
-
-
-def appimage(stub, tree, output, prefix):
-    # The prebuilt Linux SQGI in the catalogue predates Squeeze's array API.
-    binaries = prefix / "bin"
-    library = prefix / "lib/libsqgi.so.1"
-    if (prefix / "squeeze/sqgicheck").is_file():  # Ubuntu private runtime
-        binaries = prefix / "squeeze"
-        library = binaries / "libsqgi.so.1"
-    for binary in ("sqgi", "sqgicheck"):
-        shutil.copy(binaries / binary, tree / "usr/bin")
-    lib = tree / "usr/lib"
-    # The Debian SDK also contains three extra copies of this same library.
-    if (lib / "libLLVM.so.18.1").exists():
-        shutil.rmtree(lib / "llvm-18", ignore_errors=True)
-        (lib / "libLLVM-18.so").unlink(missing_ok=True)
-    for path in lib.glob("libsqgi.so*"):
-        path.unlink()
-    shutil.copyfile(library, lib / "libsqgi.so.1")
-    launcher = tree / "AppRun"
-    launcher.write_text(launcher.read_text().replace(
-        'exec "${HERE}/usr/bin/sqgi"', 'export PATH="${HERE}/usr/bin:$PATH"\nexec "${HERE}/usr/bin/sqgi"'))
-    filesystem = tree.parent / "image.squashfs"
-    subprocess.run(["mksquashfs", tree, filesystem, "-noappend",
-                    "-comp", "zstd", "-Xcompression-level", "5", "-processors", "1", "-mem", "64M", "-no-progress",
-                    "-all-root", "-quiet"], check=True)
-    with output.open("wb") as stream, filesystem.open("rb") as data:
-        stream.write(stub)
-        shutil.copyfileobj(data, stream)
-    output.chmod(0o755)
-
-
-def windows(tree, output, version, title="Squeeze"):
-    # NSIS needs an explicit uninstall list so other files are never removed.
-    deletes = []
-    for path in sorted(tree.rglob('*'), reverse=True):
-        name = str(path.relative_to(tree)).replace('/', '\\').replace('$', '$$')
-        deletes.append(('RMDir' if path.is_dir() else 'Delete') + ' "$INSTDIR\\' + name + '"')
-    (tree.parent / 'remove.nsh').write_text('\n'.join(deletes) + '\n')
-    template = (ROOT / "src/installer.nsi").read_text()
-    (tree.parent / "installer.nsi").write_text(template.replace("@NAME@", title))
-    subprocess.run(['makensis', '-V2', '-DVERSION=' + version, 'installer.nsi'],
-                   cwd=tree.parent, check=True)
-    shutil.move(tree.parent / "Squeeze-Setup.exe", output / (title + "-Setup.exe"))
-
-
-def project(args):
-    if args.app:
-        return []
-    args.app = Path("site.nut")
-    if not Path("squeeze.json").is_file():
-        raise ValueError("Run squeeze new my-app, then cd my-app, or specify app.nut --name NAME.")
-    data = json.loads(Path("squeeze.json").read_text())
-    if not isinstance(data, dict) or not isinstance(data.get("dependencies"), list):
-        raise ValueError("Expected a dependencies array in squeeze.json")
-    args.name = args.name or data.get("name")
-    args.version = args.version or data.get("version")
-    return data["dependencies"]
+    shutil.copyfile(ROOT / "squeeze.nut", destination / "squeeze.nut")
+    for path in ROOT.glob("src/*.nut"):
+        shutil.copyfile(path, src / path.name)
 
 
 def stage_files(app, dependencies, target):
     if len(dependencies) > 32:
         raise ValueError("At most 32 dependencies are supported")
-    seen = {"site.nut", "site.squeeze"}
+    seen = {"site.nut", "site.squeeze", "main.nut", "sqgipkg.json", "sqgipkg.lock.json"}
+    if app.is_symlink():
+        raise ValueError("Expected a regular application file")
     target.mkdir()
     shutil.copyfile(app, target / "site.nut")
     for item in dependencies:
@@ -127,26 +52,82 @@ def stage_files(app, dependencies, target):
         shutil.copyfile(path, target / item)
 
 
-def template(work, arch, linux):
-    # The Ubuntu SDK preassembles the sqgipkg3 trees. Standalone SDK users
-    # can still provision them on demand with their installed packager.
-    sdk = Path(os.environ.get("SQUEEZE_SDK", "/usr/lib/squeeze-dev"))
-    target = {"aarch64": "arm64", "x86_64": "amd64"}[arch] if linux else "windows"
-    tree = work / "Squeeze"
-    if (sdk / target).is_dir():
-        shutil.copytree(sdk / target, tree, symlinks=True)
-        return (sdk / ("runtime-" + target)).read_bytes() if linux else None
-    if not shutil.which("sqgipkg3"):
-        raise ValueError("Install the packaging tools with sudo apt install squeeze-dev")
-    scaffold(work, "Squeeze", "0.0.0", [])
-    (work / "main.nut").write_text('local GLib=import("GLib"), Gio=import("Gio")\n')
-    out = work / "out"
-    subprocess.run(["sqgipkg3", "build", "-p", "linux" if linux else "windows",
-                    "-a", arch, "-o", out, "--keep-staging"], cwd=work, check=True)
-    (out / ("Squeeze.AppDir" if linux else "Squeeze")).rename(tree)
-    share = (tree / "usr" if linux else tree) / "share/sqgi/app"
-    shutil.rmtree(share)
-    return runtime(out / "Squeeze.AppImage") if linux else None
+def sdk_build(work, sdk, target, arch, name, env, prefix, interpreter="sqgi"):
+    """Run sqgipkg3 against an offline runtime tree prepared by the release builder."""
+    linux = target == "linux"
+    key = ARCH[arch] if linux else "windows"
+    tree = work / "out" / (name + ".AppDir" if linux else name)
+    shutil.copytree(sdk / key, tree, symlinks=True)
+    if linux:
+        for old in tree.glob("xyz.ooblerg.squeeze.*"):
+            old.unlink()
+        (tree / ".DirIcon").unlink(missing_ok=True)
+        binaries = prefix / "bin"
+        library = prefix / "lib/libsqgi.so.1"
+        if (prefix / "squeeze/sqgicheck").is_file():
+            binaries = prefix / "squeeze"
+            library = binaries / "libsqgi.so.1"
+        for binary in ("sqgi", "sqgicheck"):
+            shutil.copy(binaries / binary, tree / "usr/bin")
+        shutil.copyfile(library, tree / "usr/lib/libsqgi.so.1")
+    else:
+        for path in tree.glob("Squeeze*"):
+            path.rename(tree / (name + path.name[7:]))
+    tools = sdk / "tools"
+    if not tools.is_dir():
+        raise ValueError("Update squeeze-dev to install the sqgipkg3 engine")
+    subprocess.run([interpreter, TEMPLATES / "sdk.nut", tools, tree, "build", "-p", target,
+                    "-a", arch, "--offline", "-o", "out"], cwd=work, env=env, check=True)
+    if linux:
+        tool = sdk / ("appimagetool-" + ARCH[platform.machine()])
+        subprocess.run([tool, "--runtime-file", sdk / ("runtime-" + key),
+                        "--mksquashfs-opt=-processors", "--mksquashfs-opt=1",
+                        "--mksquashfs-opt=-mem", "--mksquashfs-opt=64M",
+                        tree, work / "out" / (name + ".AppImage")],
+                       env=dict(env, APPIMAGE_EXTRACT_AND_RUN="1", ARCH=arch), check=True)
+
+
+def check_runtime(packager, target, arch, env, offline, refresh):
+    """Refresh stale Ooblerg metadata without re-downloading the whole toolchain."""
+    command = [packager, "packages", "-p", target, "-a", arch]
+    for mode in (["--refresh"] if refresh else ["--offline", "--refresh"]):
+        if mode == "--refresh" and offline:
+            break
+        result = subprocess.run([*command, mode], capture_output=True, text=True, env=env)
+        if result.returncode:
+            if mode == "--refresh":
+                raise ValueError(result.stderr.strip() or result.stdout.strip() or "Cannot refresh SQGI packages")
+            continue
+        catalog = json.loads(result.stdout)
+        for item in catalog.get("packages", []):
+            if item["name"] == "sqgi" and compatible(item):
+                return
+    raise ValueError("SQGI 0.3.17 or later is required. Refresh the Ooblerg catalogue with --refresh.")
+
+
+def compatible(item):
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", item.get("version", ""))
+    return match and tuple(map(int, match.groups())) >= (0, 3, 17)
+
+
+def full_build(app, target, arch, env, args):
+    lock = Path("sqgipkg.lock.json")
+    if lock.is_symlink():
+        raise ValueError("Expected a regular sqgipkg.lock.json")
+    if (args.locked or args.write_lock) and lock.exists():
+        shutil.copyfile(lock, app / lock.name)
+    if args.locked:
+        if not lock.is_file():
+            raise ValueError("Missing sqgipkg.lock.json. Build with --write-lock first.")
+        inputs = json.loads(lock.read_text())["targets"].get(target + "-" + arch, {})
+        for key, item in inputs.items():
+            if key.endswith(":sqgi") and not compatible(item["metadata"]):
+                raise ValueError("Locked SQGI is too old. Rebuild with --write-lock.")
+    else:
+        check_runtime("sqgipkg3", target, arch, env, args.offline, args.refresh)
+    flags = ["--" + f.replace("_", "-") for f in ("offline", "locked", "write_lock") if getattr(args, f)]
+    subprocess.run(["sqgipkg3", "build", "-p", target, "-a", arch, "-o", "out", *flags],
+                   cwd=app, check=True, env=env)
 
 
 def main():
@@ -155,10 +136,28 @@ def main():
     parser.add_argument("--name")
     parser.add_argument("--version")
     parser.add_argument("--target", choices=("linux", "windows"), default="linux")
+    parser.add_argument("--arch")
     parser.add_argument("--output", type=Path, default=Path("dist"))
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--refresh", action="store_true")
+    locks = parser.add_mutually_exclusive_group()
+    locks.add_argument("--locked", action="store_true")
+    locks.add_argument("--write-lock", action="store_true")
     args = parser.parse_args()
-    dependencies = project(args)
-    name, version = args.name, args.version or "1.0.0"
+    project, config = {}, {}
+    if not args.app:
+        if not Path("squeeze.json").is_file():
+            parser.error("Run squeeze new my-app, then cd my-app, or specify app.nut --name NAME.")
+        project = json.loads(Path("squeeze.json").read_text())
+        if not isinstance(project, dict) or not isinstance(project.get("dependencies"), list):
+            parser.error("Expected a dependencies array in squeeze.json")
+        if Path("sqgipkg.json").is_file():
+            config = json.loads(Path("sqgipkg.json").read_text())
+            if not isinstance(config, dict) or config.get("schema_version") != 3 or config.get("entry") != "main.nut":
+                parser.error("Expected a v3 sqgipkg.json with entry main.nut")
+        args.app = Path("site.nut")
+    name = args.name or config.get("name", project.get("name"))
+    version = args.version or config.get("version", project.get("version", "1.0.0"))
     if (not isinstance(name, str) or not re.fullmatch("[A-Za-z][A-Za-z0-9-]{0,39}", name)
             or name.lower() == "squeeze"):
         parser.error("choose a unique application name starting with a letter")
@@ -166,42 +165,99 @@ def main():
         parser.error("use a version such as 1.0.0")
     if args.app.suffix != ".nut" or not args.app.is_file():
         parser.error("expected a .nut application")
-    linux = args.target == "linux"
-    for tool in ["sqgicheck", "mksquashfs" if linux else "makensis"]:
-        if not shutil.which(tool):
-            parser.error(f"missing {tool}. On Ubuntu run sudo apt install squeeze-dev")
-    result = args.output.resolve() / (name + (".AppImage" if linux else "-Setup.exe"))
-    result.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=result.parent) as temp:
+    arch = args.arch or {"linux": platform.machine(), "windows": "x86_64"}[args.target]
+    if arch not in {"linux": ARCH, "windows": ("x86_64",)}[args.target]:
+        parser.error("unsupported target architecture")
+    if args.locked and args.refresh:
+        parser.error("cannot refresh locked inputs")
+    if args.offline and args.refresh:
+        parser.error("choose --offline or --refresh")
+    if not shutil.which("sqgicheck") or not shutil.which("sqgi"):
+        parser.error("missing SQGI tools. On Ubuntu run sudo apt install squeeze-dev")
+    deps = project.get("dependencies", [])
+    manifest = config or defaults(name, version)
+    manifest.update(name=name, version=version)
+    # Only declared application files travel to the isolated build directory.
+    manifest["assets"] = [{"from": f, "to": str(Path(f).parent)} for f in ["site.nut", *deps] if isinstance(f, str)]
+    modules = manifest.get("modules")
+    if not isinstance(modules, list) or "squeeze" not in modules or not all(
+            isinstance(m, str) and re.fullmatch("[A-Za-z][A-Za-z0-9_-]*", m) for m in modules):
+        parser.error("declare squeeze and any installed Squirrel modules in sqgipkg.json")
+    if set(manifest) - {"schema_version", "entry", "name", "version", "modules", "assets", "targets", "id", "icon"}:
+        parser.error("use sqgipkg3 directly for custom build recipes")
+    if "icon" in manifest and manifest["icon"] not in deps:
+        parser.error("list the icon in squeeze.json dependencies")
+    targets = manifest.get("targets")
+    if not isinstance(targets, dict) or not isinstance(targets.get(args.target), dict):
+        parser.error("declare the requested target in sqgipkg.json")
+    windows = targets.get("windows", {})
+    if not isinstance(windows, dict) or windows.get("format", "installer") != "installer":
+        parser.error("use sqgipkg3 directly for Windows directory builds")
+    installer = windows.get("installer", {})
+    if not isinstance(installer, dict) or set(installer) - {"start_menu_shortcut", "desktop_shortcut", "side_by_side"}:
+        parser.error("use sqgipkg3 directly for custom Windows installer settings")
+    if not isinstance(manifest.get("id"), str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]+", manifest["id"]):
+        parser.error("invalid application id")
+    target = args.target
+    key = ARCH.get(arch) if target == "linux" else target
+    prepared = (SDK / key).is_dir() and not (args.locked or args.write_lock or args.refresh)
+    if prepared:
+        allowed = {"baseline", "desktop", "deb_packages", "arches"} if target == "linux" else {"format", "console", "installer"}
+        if set(targets[target]) - allowed or (target == "linux" and
+                targets[target].get("deb_packages", []) != defaults(name, version)["targets"][target]["deb_packages"]):
+            parser.error("custom runtime dependencies require the full sqgipkg3 SDK")
+    if not prepared and not shutil.which("sqgipkg3"):
+        parser.error("Install sqgipkg3 for full SDK builds or sudo apt install squeeze-dev for desktop packaging")
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    lock = Path("sqgipkg.lock.json")
+    with tempfile.TemporaryDirectory(dir=output) as temp:
         work = Path(temp)
-        stage_files(args.app, dependencies, work / "site")
-        for script in sorted((work / "site").rglob("*.nut")):
-            subprocess.run(["sqgicheck", "--no-recursive", "--", script], check=True)
-        stub = template(work, platform.machine() if linux else "x86_64", linux)
-        tree = work / "Squeeze"
-        share = (tree / "usr" if linux else tree) / "share/sqgi/app"
-        bundle(share / "squeeze")
-        (work / "site").rename(share / "site")
-        (share / "main.cnut").write_text('''local share=import("GLib").getenv("SQGI_APP_SHARE")
-local root=share+"/squeeze/src"
-if (vargv.len() && (vargv.len()!=2 || vargv[0]!="--port")) throw "expected --port N"
-import(root+"/commands.nut")(root,["run",share+"/site/site.nut"].extend(vargv),true)
-''')
-        if linux:
-            desktop = tree / "xyz.ooblerg.squeeze.desktop"
-            desktop.write_text(desktop.read_text().replace("Name=Squeeze", "Name=" + name))
+        app = work / "project"
+        stage_files(args.app, deps, app)
+        entry = Path("main.nut") if config else TEMPLATES / "main.nut.in"
+        if entry.is_symlink() or not entry.is_file():
+            parser.error("expected a regular main.nut")
+        shutil.copyfile(entry, app / "main.nut")
+        scripts = sorted(p.relative_to(app) for p in app.rglob("*.nut"))
+        for path in scripts:
+            subprocess.run(["sqgicheck", "--no-recursive", "--", path], cwd=app, check=True)
+        bundle(work / "modules/squeeze")
+        for module in set(modules) - {"squeeze"}:
+            roots = [Path("/usr/local/share/sqgi"), Path("/usr/share/sqgi")]
+            if ROOT.parent.name == "sqgi":
+                roots.insert(0, ROOT.parent)
+            source = next((base / module for base in roots if (base / module / (module + ".nut")).is_file()), None)
+            if not source:
+                parser.error("missing installed Squirrel module " + module)
+            for script in source.rglob("*.nut"):
+                if not script.is_file() or script.resolve() != script:
+                    raise ValueError(f"Expected a regular module script at {script}")
+                destination = work / "modules" / module / script.relative_to(source)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(script, destination)
+        env = dict(os.environ, SQGI_APP_SHARE=str(work / "modules"))
+        subprocess.run(["sqgi", TEMPLATES / "compile.nut", *[p for p in scripts if p != Path("main.nut")]],
+                       cwd=app, check=True, env=env)
+        (app / "sqgipkg.json").write_text(json.dumps(manifest, indent=2))
+        if prepared:
             prefix = Path(shutil.which("sqgicheck")).resolve().parents[1]
-            appimage(stub, tree, work / result.name, prefix)
+            sdk_build(app, SDK, target, arch, name, env, prefix)
         else:
-            for path in tree.glob("Squeeze*"):
-                path.rename(path.with_name(name + path.name[7:]))
-            windows(tree, work, version, name)
-        (work / result.name).replace(result)
+            full_build(app, target, arch, env, args)
+        suffix = {"linux": ".AppImage", "windows": "-Setup.exe"}[target]
+        artifacts = list((app / "out").glob("*" + suffix))
+        if len(artifacts) != 1 or artifacts[0].is_symlink() or not artifacts[0].is_file() or not artifacts[0].stat().st_size:
+            raise ValueError("sqgipkg3 did not produce the requested " + suffix)
+        result = output / (name + suffix)
+        artifacts[0].replace(result)
+        if args.write_lock:
+            shutil.copyfile(app / lock.name, lock)
     print("Built", result)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         sys.exit(f"Squeeze: {exc}")

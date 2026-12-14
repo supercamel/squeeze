@@ -6,11 +6,15 @@ The [APT release services](../../docs/deploy/apt.md) own the Git mirror, trust a
 
 Use a trusted Ubuntu 24.04 SDK workstation with SQGI and sqgipkg3 0.3.17, MinGW-w64, NSIS, squashfs-tools and the sqgipkg3 Linux cross-build prerequisites. Prepare empty runtime trees in a new directory.
 
+Use a clean SDK directory. Point `--sqgi-source` at the checkout matching the installed packager. Obtain the two reviewed [appimagetool binaries](https://github.com/AppImage/appimagetool/releases) in advance. Each target needs its own architecture's binary for offline use.
+
 ~~~sh
-for target in amd64 arm64 windows; do
-    python3 packaging/portable/build.py prepare build/sdk "$target" || exit 1
-done
+python3 packaging/portable/build.py prepare build/sdk amd64 --sqgi-source ../sqgi --appimagetool ./appimagetool-x86_64.AppImage
+python3 packaging/portable/build.py prepare build/sdk arm64 --appimagetool ./appimagetool-aarch64.AppImage
+python3 packaging/portable/build.py prepare build/sdk windows
 ~~~
+
+Review the generated lock files for each target. `tools/` contains the matching sqgipkg3 resolver, staging engine, installer generator and SQGI license. Include it and both executable `appimagetool-*` files with the runtime trees. The offline builder invokes the engine against those trees with the real manifest and application module. AppImage assembly uses the pinned runtime file. Windows packaging uses the engine's own installer and uninstall rules.
 
 Review the runtime sources, versions and checksums before installing the resulting trees and AppImage runtimes as root-owned, read-only inputs under `/opt/squeeze-release/portable`. Keep the APT build sysroots in `/opt/squeeze-release/{amd64,arm64}`. The APT build also invokes `tools/build-developer.sh /opt/squeeze-release/portable` once per target, producing the optional `squeeze-dev` package. Install the matching archive build, publish, smoke.sh and build-apt.sh scripts in `/usr/local/lib/squeeze-archive` before releasing. The Linux build uses each sysroot's `usr/local` SQGI binaries and library. To change runtime versions, update the smoke test's expected version and test the new trees before replacing either SDK.
 

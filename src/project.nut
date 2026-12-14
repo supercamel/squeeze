@@ -1,5 +1,5 @@
 // A project declares only the files that travel with site.nut.
-return function(S) {
+return function(S,root) {
     local GLib=import("GLib"), Gio=import("Gio")
     local validName=function(name) {
         if (typeof name!="string" || !name.len() || name.len()>40) return false
@@ -21,9 +21,17 @@ return function(S) {
             if (!GLib.file_set_contents(name+"/"+path,data)) throw "Could not create "+path
         }
         write("squeeze.json",sqgi.json.stringify({name=name,version="1.0.0",dependencies=["public/welcome.txt"]})+"\n")
+        local template=root+"/packaging/"
+        local manifest=S.parseJson(GLib.file_get_contents(template+"sqgipkg.json"))
+        manifest.name=name
+        manifest.id="org.example."+name.tolower().replace("-","_")
+        write("sqgipkg.json",sqgi.json.stringify(manifest,2)+"\n")
+        write("main.nut",GLib.file_get_contents(template+"main.nut.in"))
         write("site.nut",@"
 local GLib = import(""GLib"")
 local dir = GLib.path_get_dirname(__FILE__)
+local share=GLib.getenv(""SQGI_APP_SHARE"")
+if (share && GLib.file_test(share+""/site.nut"",GLib.FileTest.is_regular)) dir=share
 local page = GLib.file_get_contents(dir + ""/public/welcome.txt"")
 
 return function(app) {
@@ -51,6 +59,8 @@ sudo squeeze deploy ""$@""
         write(".gitignore","site.squeeze\ndist/\n")
         write("README.md","# "+name+"\n\nRun 'squeeze dev' and open the address it prints.\n"+
             "Edit site.nut and public/welcome.txt. List additional runtime files in squeeze.json.\n"+
+            "Run 'squeeze package' for Linux or 'squeeze package --target windows' for Windows.\n"+
+            "Edit sqgipkg.json for distribution settings. main.nut starts the packaged app.\n"+
             "Run 'squeeze test' and 'squeeze build'. On Ubuntu with Squeeze installed, deploy with\n"+
             "'sudo squeeze deploy --domain YOUR_DOMAIN --email YOUR_EMAIL --agree-tos'.\n"+
             "This publishes the site and accepts the certificate authority subscriber agreement.\n")

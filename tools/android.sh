@@ -9,4 +9,4 @@ install -m644 examples/android/src/*.nut "$project/src/"
 cd "$project"
 command=${1:-build}
 if (($#)); then shift; fi
-exec sqgipkg "$command" --platform android "$@"
+exec sqgipkg3 "$command" --platform android "$@"

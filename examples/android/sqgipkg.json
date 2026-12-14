@@ -1,20 +1,18 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "name": "Squeeze",
-  "app_id": "org.sqgi.squeeze",
-  "script": "src/main.nut",
-  "script_dirs": ["src"],
-  "compile_scripts": true,
+  "id": "org.sqgi.squeeze",
+  "version": "0.1.0",
+  "entry": "src/main.nut",
   "features": ["gtk4"],
-  "platforms": {
+  "targets": {
     "android": {
-      "architectures": ["arm64-v8a", "x86_64"],
+      "arches": ["arm64-v8a", "x86_64"],
       "sdk": "noble-android-r11",
       "packages": ["extras-squeeze"],
       "min_sdk": 31,
       "permissions": ["android.permission.INTERNET"],
-      "version_code": 1,
-      "version_name": "0.1.0"
+      "version_code": 1
     }
   }
 }

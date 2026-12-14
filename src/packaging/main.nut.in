@@ -1,0 +1,21 @@
+// Standalone entry point for sqgipkg3. Put your routes in site.nut.
+local GLib=import("GLib"), S=import("squeeze.nut")
+local share=GLib.getenv("SQGI_APP_SHARE")
+if (!share) throw "Run squeeze dev to start the project from source."
+local port=8080
+if (vargv.len()) {
+    if (vargv.len()!=2 || vargv[0]!="--port" || !vargv[1].len()) throw "expected --port N"
+    port=0
+    foreach (c in vargv[1])
+        if (c<48 || c>57 || (port=port*10+c-48)>65535) throw "invalid port"
+}
+if (GLib.chdir(share)!=0) throw "Cannot open the application directory"
+local server=S.loopback()
+S.registerApplication(import(share+"/site.nut"),server,{},{})
+local bound=server.listen(port)
+local url="http://127.0.0.1:"+bound
+if (GLib.DIR_SEPARATOR_S=="/") foreach (sig in [2,15])
+    GLib.unix_signal_add(0,sig,function(){server.stop();return true})
+print("Listening on "+url+"\n")
+stdout.flush()
+server.run()
