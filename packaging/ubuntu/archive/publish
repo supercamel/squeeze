@@ -1,0 +1,51 @@
+#!/bin/bash
+# Only this service has the signing key. Never run binaries from the build here.
+set -euo pipefail
+umask 022
+export LC_ALL=C
+base=$(cd "$(dirname "$0")" && pwd)
+state=${STATE_DIRECTORY:-/var/lib/squeeze-archive}
+export GNUPGHOME=$state/gnupg
+fingerprint=$(cat "$base/key.fingerprint")
+root=/srv/squeeze-archive
+ready=/var/lib/squeeze-build/ready
+[[ -d "$ready" ]] || exit 0
+work=$(mktemp -d "$root/releases/.build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+for file in tag tag.sig amd64.deb arm64.deb; do
+    cp -P "$ready/$file" "$work/$file"
+    [[ -f "$work/$file" && ! -L "$work/$file" ]]
+done
+cd "$work"
+gpgv --keyring "$base/archive.gpg" tag.sig tag
+commit=$(sed -n '1s/^object //p' tag)
+version=$(sed -n '3s/^tag v//p' tag)
+[[ $commit =~ ^[0-9a-f]{40}$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+if [[ -f $root/current/release.txt ]]; then
+    read -r old revision < "$root/current/release.txt"
+    if [[ $old == "$version" && $revision == "$commit" ]]; then
+        echo "Already serving $version"
+        exit 0
+    fi
+    dpkg --compare-versions "$version" gt "$old"
+fi
+for arch in amd64 arm64; do
+    [[ $(dpkg-deb -f "$arch.deb" Version) == "$version" ]]
+    [[ $(dpkg-deb -f "$arch.deb" Architecture) == "$arch" ]]
+done
+# Include earlier versions so existing APT lists continue to resolve.
+shopt -s nullglob
+"$base/build-apt.sh" "$fingerprint" "$work/public/apt" amd64.deb arm64.deb \
+    "$root"/current/apt/pool/main/s/squeeze/*.deb
+cmp "$base/archive.gpg" public/apt/squeeze-archive-keyring.gpg
+python3 -I "$base/render.py" "$work/public" "$version"
+printf '%s %s\n' "$version" "$commit" > public/release.txt
+for arch in amd64 arm64; do
+    cmp "$arch.deb" "public/apt/pool/main/s/squeeze/squeeze_${version}_$arch.deb"
+done
+target="releases/$version-$commit"
+[[ ! -e $root/$target ]]
+mv -T public "$root/$target"
+ln -s "$target" next
+mv -Tf next "$root/current"
+echo "Active Squeeze $version ($commit)"

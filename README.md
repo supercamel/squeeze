@@ -13,7 +13,13 @@ Squeeze is an HTTPS reverse proxy and HTTP server library for [SQGI Squirrel](ht
 
 ## Put an app behind HTTPS on Ubuntu
 
-[Install Squeeze with APT](https://squeeze.ooblerg.xyz/) on Ubuntu 24.04 for x86-64 or ARM64. With an HTTP app on port 8081, run `sudo squeeze init` and accept the defaults. Then run `sudo squeeze enable`. Try the local site with `curl --cacert /etc/squeeze/fullchain.pem https://localhost:8443/`. The wizard also supports multiple subdomains, private VPN access and [automatic HTTPS](docs/deploy/service.md#automatic-https-for-public-names).
+On Ubuntu 24.04 for x86-64 or ARM64, [review the installer](https://squeeze.ooblerg.xyz/install.sh) or [configure APT manually](docs/deploy/apt.md).
+
+```sh
+curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
+```
+
+With an HTTP app on port 8081, run `sudo squeeze init` and accept the defaults. Then run `sudo squeeze enable`. Try the local site with `curl --cacert /etc/squeeze/fullchain.pem https://localhost:8443/`. The wizard also supports multiple subdomains, private VPN access and [automatic HTTPS](docs/deploy/service.md#automatic-https-for-public-names).
 
 ## Try it locally
 

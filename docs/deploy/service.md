@@ -24,7 +24,7 @@ Use a disposable Ubuntu 24.04 machine for this walkthrough. Both names are examp
 This is a separate walkthrough for a fresh machine. Use the noninteractive option to create the two-site example. The command also defaults to this mode when standard input is not a terminal.
 
 ~~~sh
-sudo apt install ./squeeze_0.2.0_$(dpkg --print-architecture).deb
+sudo apt install ./squeeze_0.2.1_$(dpkg --print-architecture).deb
 squeeze version
 sudo squeeze init --non-interactive
 squeeze sites --pending
@@ -174,4 +174,4 @@ sudo apt install build-essential pkg-config libglib2.0-dev libgirepository1.0-de
 tools/build-ubuntu.sh
 ~~~
 
-Copy the resulting `build/squeeze_0.2.0_*.deb` to the target machine. For development use `make service` and `./tools/squeeze start --config path/to/server.nut`. Use a loopback address and a high port to test as an ordinary user.
+Copy the resulting `build/squeeze_0.2.1_*.deb` to the target machine. For development use `make service` and `./tools/squeeze start --config path/to/server.nut`. Use a loopback address and a high port to test as an ordinary user.

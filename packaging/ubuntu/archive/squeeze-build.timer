@@ -1,8 +1,8 @@
 [Unit]
-Description=Check Squeeze release tags every 15 minutes
+Description=Check signed Squeeze source tags every 15 minutes
 
 [Timer]
-OnStartupSec=3min
+OnBootSec=3min
 OnUnitInactiveSec=15min
 RandomizedDelaySec=30s
 

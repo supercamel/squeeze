@@ -2,21 +2,26 @@
 # Build on Ubuntu 24.04 with the SQGI runtime and development files installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-arch=$(dpkg --print-architecture)
+native=$(dpkg --print-architecture)
+arch=${SQUEEZE_TARGET:-$native}
 version=$(cat VERSION)
 out=build/ubuntu-package
-if [[ -n ${SQUEEZE_AMD64_SYSROOT:-} ]]; then
-    # Cross-build from a matching arm64 release. These two targets share
-    # the same little-endian LP64 introspection layout and public headers.
-    [[ $arch == arm64 ]]
-    arch=amd64
-    out=build/ubuntu-amd64
-    sysroot=$(realpath "$SQUEEZE_AMD64_SYSROOT")
-    libs=$sysroot/usr/lib/x86_64-linux-gnu
+if [[ $arch != "$native" ]]; then
+    : "${SQUEEZE_SYSROOT:?Cross-compilation needs a target sysroot}"
+    out=build/ubuntu-$arch
+fi
+if [[ -n ${SQUEEZE_SYSROOT:-} ]]; then
+    case "$arch" in
+        amd64) triple=x86_64-linux-gnu ;;
+        arm64) triple=aarch64-linux-gnu ;;
+        *) exit 2 ;;
+    esac
+    sysroot=$(realpath "$SQUEEZE_SYSROOT")
+    libs=$sysroot/usr/lib/$triple
     export PKG_CONFIG_LIBDIR="$sysroot/usr/local/lib/pkgconfig:$libs/pkgconfig:$sysroot/usr/share/pkgconfig"
     export PKG_CONFIG_SYSROOT_DIR="$sysroot"
     unset PKG_CONFIG_PATH CPPFLAGS LIBRARY_PATH
-    export CXX=x86_64-linux-gnu-g++
+    export CXX=$triple-g++
     export CXXFLAGS="-O2 -g --sysroot=$sysroot -Wl,-rpath-link,$libs"
 fi
 sqgi=$(pkg-config --variable=prefix sqgi)
@@ -27,8 +32,10 @@ trap 'rm -r -- "$root"' EXIT
 runtime=$root/usr/libexec/squeeze
 module=$root/usr/share/sqgi/squeeze
 docs=$root/usr/share/doc/squeeze
-if [[ -n ${SQUEEZE_AMD64_SYSROOT:-} ]]; then
-    make -j3 BUILD="$out" QUICHE= "$out"/{squeeze-config,libsqguard.so,libsqmux.so,libsqfront.so}
+if [[ $arch != "$native" ]]; then
+    # amd64 and arm64 share the same little-endian LP64 introspection
+    # layout. Reuse the metadata built from this release's public headers.
+    make BUILD="$out" QUICHE= "$out"/{squeeze-config,libsqguard.so,libsqmux.so,libsqfront.so}
     cp build/ubuntu-package/Sq{Guard,Mux,Front}-1.0.typelib "$out/"
 else
     make BUILD="$out" QUICHE= service
@@ -68,4 +75,4 @@ Suggests: python3-certbot-dns-cloudflare, python3-certbot-dns-rfc2136
 Description: HTTPS front end and Squirrel application server
  Includes a private SQGI runtime, static checker and isolated site builder.
 CONTROL
-dpkg-deb --root-owner-group --build "$root" "build/squeeze_${version}_${arch}.deb"
+dpkg-deb --threads-max=1 --root-owner-group --build "$root" "build/squeeze_${version}_${arch}.deb"

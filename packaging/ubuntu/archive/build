@@ -1,0 +1,49 @@
+#!/bin/bash
+# Run under the unprivileged build account, with read-only toolchains.
+set -euo pipefail
+umask 022
+export LC_ALL=C GIT_TERMINAL_PROMPT=0
+base=$(cd "$(dirname "$0")" && pwd)
+state=${STATE_DIRECTORY:-/var/lib/squeeze-build}
+export GNUPGHOME=$state/gnupg
+mkdir -p -m700 "$GNUPGHOME"
+gpg --batch --quiet --import "$base/archive.gpg"
+fingerprint=$(cat "$base/key.fingerprint")
+repo=$state/source.git
+if [[ ! -d $repo ]]; then git init --bare -q "$repo"; fi
+cd "$repo"
+git fetch --quiet --no-tags https://github.com/supercamel/squeeze.git \
+    '+refs/heads/main:refs/remotes/origin/main' 'refs/tags/v*:refs/tags/v*'
+tag=$(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p')
+version=${tag#v}
+git verify-tag --raw "$tag" 2>&1 | grep -F "[GNUPG:] VALIDSIG $fingerprint " >/dev/null
+[[ $(git cat-file tag "$tag" | sed -n '3p') == "tag $tag" ]]
+git merge-base --is-ancestor "$tag^{}" refs/remotes/origin/main
+commit=$(git rev-parse "$tag^{commit}")
+[[ $(git show "$tag:VERSION") == "$version" ]]
+current=/srv/squeeze-archive/current/release.txt
+if [[ -f $current ]]; then
+    read -r old revision < "$current"
+    if [[ $old == "$version" && $revision == "$commit" ]]; then
+        echo "Already serving $tag"
+        exit 0
+    fi
+    dpkg --compare-versions "$version" gt "$old"
+fi
+work=$(mktemp -d "$state/work.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/src" "$work/out"
+git archive "$commit" | tar -C "$work/src" -xf -
+git cat-file tag "$tag" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' > "$work/out/tag"
+git cat-file tag "$tag" | sed -n '/^-----BEGIN PGP SIGNATURE-----/,$p' > "$work/out/tag.sig"
+cd "$work/src"
+for arch in amd64 arm64; do
+    echo "Building $tag for $arch from $commit"
+    SQUEEZE_TARGET=$arch SQUEEZE_SYSROOT=/opt/squeeze-release/$arch tools/build-ubuntu.sh
+    file=build/squeeze_${version}_$arch.deb
+    if [[ $arch == amd64 ]]; then "$base/smoke.sh" "$file"; fi
+    cp "$file" "$work/out/$arch.deb"
+done
+# A failed publication may be retried on the next check.
+if [[ -d $state/ready ]]; then mv "$state/ready" "$work/previous"; fi
+mv "$work/out" "$state/ready"

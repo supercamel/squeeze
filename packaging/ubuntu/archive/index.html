@@ -28,7 +28,13 @@ aside{border-block:1px solid #c5ceba;padding:16px 0}
 section{max-width:100%;margin-bottom:44px}
 footer{border-top:1px solid #c5ceba;padding:24px 0 40px;flex-wrap:wrap}
 @media(max-width:650px){header{grid-template-columns:1fr;padding:36px 0 30px}header svg{display:none}.group,nav{gap:14px}nav a{font-size:14px}pre{font-size:13px;padding:16px}strong{font-size:22px}}
+#command{padding-right:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+button{background:#d2ed55;color:#103927;border:none;border-radius:6px;padding:.55em .9em;cursor:pointer;font:600 14px system-ui}
+.install{display:flex;align-items:center;gap:8px;justify-content:space-between}
+details{margin-top:18px}
+summary{cursor:pointer;font-weight:600}
 </style>
+<script defer src="/copy.js"></script>
 <nav aria-label="Project">
 <strong>Squeeze</strong>
 <div class="group"><a href="https://squeeze.readthedocs.io/">Read the Docs</a><a href="https://github.com/supercamel/squeeze">GitHub ↗</a></div>
@@ -53,10 +59,15 @@ footer{border-top:1px solid #c5ceba;padding:24px 0 40px;flex-wrap:wrap}
 </header>
 <aside><b>Ubuntu Noble</b> &nbsp;·&nbsp; @ARCHES@ &nbsp;·&nbsp; <a href="/apt/dists/noble/InRelease">Signed release</a></aside>
 <section>
-<h2>1. Add the APT repository</h2>
+<h2>1. Install Squeeze</h2>
+<p>Run this command on Ubuntu 24.04. It checks the signing key, adds the APT repository and installs Squeeze. You choose when to start the service.</p>
+<pre class="install"><span id="command">curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh</span><button id="copy" hidden aria-live="polite">Copy</button></pre>
+<a href="/install.sh">Read the installer</a>
+<details><summary>Install manually</summary>
 <p>Use a terminal with <code>curl</code> and <code>gpg</code> installed. This checks the <a href="/apt/squeeze-archive-keyring.gpg">signing key</a> before adding it to APT. Compare the fingerprint with <a href="https://github.com/supercamel/squeeze/blob/main/packaging/ubuntu/archive/key.fingerprint">the project’s copy</a>.</p>
 <pre><span># Ubuntu 24.04 · @ARCHES@</span>
 @INSTALL@</pre>
+</details>
 <h2>2. Try it on localhost</h2>
 <p>Start an HTTP app on port 8081. Accept the wizard defaults to try it privately with a seven-day local certificate.</p>
 <pre>sudo squeeze init

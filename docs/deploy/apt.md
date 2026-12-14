@@ -2,7 +2,17 @@
 
 [The Squeeze archive](https://squeeze.ooblerg.xyz/) serves Ubuntu 24.04 LTS packages for x86-64 (`amd64`) and AArch64 (`arm64`). Squeeze itself handles the HTTPS downloads.
 
-## Add the Ubuntu repository
+## Install in one command
+
+~~~sh
+curl -fsS https://squeeze.ooblerg.xyz/install.sh | sh
+~~~
+
+[Read the installer](https://squeeze.ooblerg.xyz/install.sh) before running it. It checks the Ubuntu release, processor architecture and signing key file, then adds a scoped APT source and installs Squeeze. It needs `curl` and administrator privileges. Repeating the command installs the latest published version. A new installation leaves the service disabled.
+
+To try it with a local application on port 8081, run `sudo squeeze init` and accept the defaults, then run `sudo squeeze enable`. See the [setup guide](service.md#try-it-on-loopback) to check the result.
+
+## Add the Ubuntu repository manually
 
 Check the signing key against the fingerprint below before trusting the archive. Use a terminal with `curl` and `gpg` installed.
 
@@ -81,8 +91,10 @@ Only the public key, `dists/` and `pool/` belong on the web host. The builder in
 
 The Ubuntu archive follows signed version tags, such as `v0.2.0`. Work on `main` can continue between releases. The publisher requires a matching `VERSION`, a tag pointing into the history of `main`, and the [pinned signing fingerprint](../../packaging/ubuntu/archive/key.fingerprint). Each version must be greater than the current one. Fix a published package by incrementing its version.
 
-The ARM64 build workstation runs `squeeze-release.timer` in the user session. Every 15 minutes it checks the Git tags, exports a clean source tree, builds natively for ARM64 and cross-compiles for x86-64. It runs local package and APT tests, retains earlier packages for downgrades and signs the APT metadata and a separate `apt-noble` Git commit. The service needs the workstation online with its user manager running and Git push access available. Check `journalctl --user -u squeeze-release.service` if a tag has yet to appear.
+Ooblerg checks GitHub for new signed source tags every 15 minutes. The server has two Ubuntu 24.04 development environments with pinned SQGI 0.3.17 runtimes, one for each CPU architecture. It builds the native components and assembles both packages itself. GitHub holds the project source. The server stores the resulting files in `/srv/squeeze-archive`.
 
-The web host runs `squeeze-archive.timer` every ten minutes. It fetches the public package branch, verifies the Git signature against a separately provisioned key and requires a descendant of the current commit. It checks the APT signatures, both package indexes and package checksums, then runs the amd64 package checks in a temporary directory. The final step switches a directory symlink atomically. The website and APT metadata change together without restarting the listeners. Check `journalctl -u squeeze-archive.service` on the host. A failed update leaves the previous snapshot available.
+1. The `squeeze-build` account verifies the tag against a pinned public key and checks that its commit belongs to `main`. It extracts that commit into a temporary directory, builds for amd64, then cross-compiles for arm64. The compiler runs one job at a time with CPU and memory limits. A smoke test runs against the unpacked native package.
+2. A separate `squeeze-archive` account checks the signed tag, versions and package architectures again. Its signing service runs without network access. It keeps older package versions, signs both APT indexes, checks the signatures and compares the published files with the inputs.
+3. The publisher moves one symlink to activate the complete directory. A failure before this step leaves the previous archive in service. No listener restart is required. Publishing a package never installs it on client systems.
 
-This process publishes packages. It leaves installation and restart decisions with each system administrator. Keep the signing key backed up separately, monitor its expiry and provision a replacement trust anchor on the server and clients before rotating the key.
+For diagnostics, run `systemctl list-timers squeeze-build.timer` and `journalctl -u squeeze-build.service -u squeeze-archive.service` on the host. Administrators can retry a check with `systemctl start squeeze-build.service`. The signing job is triggered automatically on success. Maintain the toolchains, pinned trust anchor and signing account separately from the source checkout. Back up the signing key offline and plan its rotation before expiry.

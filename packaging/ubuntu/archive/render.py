@@ -1,5 +1,6 @@
 """Render installation instructions directly from a signed Squeeze release."""
 import html
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -18,7 +19,7 @@ arches = sorted(fields['Architectures'].split())
 if arches != ['amd64', 'arm64']:
     sys.exit('both Ubuntu architectures must be present')
 names = {'amd64': 'x86-64 (amd64)', 'arm64': 'AArch64 (arm64)'}
-version = Path('VERSION').read_text().strip()
+version = sys.argv[2]
 links = []
 for arch in arches:
     url = f'apt/pool/main/s/squeeze/squeeze_{version}_{arch}.deb'
@@ -45,3 +46,5 @@ for k,v in {'VERSION':version, 'ARCHES':' · '.join(names[a] for a in arches),
             'INSTALL':html.escape(commands), 'DEBS':' '.join(links)}.items():
     page = page.replace('@'+k+'@',v)
 (root/'index.html').write_text(page)
+for name in ('install.sh','copy.js'):
+    shutil.copyfile(Path(__file__).with_name(name), root/name)

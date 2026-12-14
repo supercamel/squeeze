@@ -1,0 +1,33 @@
+[Unit]
+Description=Build Squeeze packages from signed Git tags
+Wants=network-online.target
+After=network-online.target
+OnSuccess=squeeze-archive.service
+
+[Service]
+Type=oneshot
+User=squeeze-build
+Group=squeeze-build
+StateDirectory=squeeze-build
+StateDirectoryMode=0755
+ExecStart=/usr/local/lib/squeeze-archive/build
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=25min
+Nice=15
+IOSchedulingClass=idle
+MemoryHigh=240M
+MemoryMax=310M
+CPUQuota=40%
+TasksMax=48
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/var/lib/squeeze-archive
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
