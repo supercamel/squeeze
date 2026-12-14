@@ -1,0 +1,55 @@
+#!/bin/bash
+# Check the Ooblerg listeners on their candidate ports or after activation.
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -r -- "$work"' EXIT
+cd "$work"
+http=80
+https=443
+tls=()
+if [[ $# == 1 ]]; then
+    # This branch runs as a transient, unprivileged account. Never use the
+    # production key or bind a public address while evaluating a new package.
+    [[ $EUID != 0 ]]
+    http=19080
+    https=19443
+    dpkg-deb -x "$1" root
+    cp /opt/squeeze-https/{http,service}.nut .
+    ln -s "$PWD/root/usr/share/sqgi/squeeze" squeeze
+    openssl req -x509 -nodes -days 1 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+        -keyout key.pem -out chain.pem -subj /CN=ooblerg.xyz \
+        -addext subjectAltName=DNS:ooblerg.xyz,DNS:www.ooblerg.xyz,DNS:squeeze.ooblerg.xyz 2>/dev/null
+    tls=(--cacert "$PWD/chain.pem")
+    runtime=$PWD/root/usr/libexec/squeeze
+    export SQUEEZE_CANDIDATE=1 CREDENTIALS_DIRECTORY="$PWD" SQGI_JIT=0 GSETTINGS_BACKEND=memory
+    LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" "$runtime/sqgi" "$PWD/http.nut" &
+    hp=$!
+    GIO_MODULE_DIR=/opt/squeeze-staging/current/gio GIO_USE_TLS=openssl SQUEEZE_TLS=hybrid \
+        LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" "$runtime/sqgi" "$PWD/service.nut" &
+    sp=$!
+    trap 'kill "$hp" "$sp" 2>/dev/null || true; wait || true; rm -r -- "$work"' EXIT
+fi
+
+fetch() {
+    local scheme=$1 host=$2 port=$3 path=$4
+    curl -fsS --noproxy '*' --max-time 10 --retry 4 --retry-delay 1 --retry-connrefused \
+        --resolve "$host:$port:127.0.0.1" -H "Host: $host" "${tls[@]}" \
+        -D headers -o response "$scheme://$host:$port$path"
+}
+fetch http squeeze.ooblerg.xyz "$http" /install.sh
+grep -q '^HTTP/.* 301 ' headers
+grep -qi '^Location: https://squeeze.ooblerg.xyz/install.sh' headers
+for host in ooblerg.xyz www.ooblerg.xyz; do
+    fetch https "$host" "$https" /
+    grep -q '^HTTP/.* 200 ' headers
+    test -s response
+done
+fetch https ooblerg.xyz "$https" /healthz
+grep -q '^HTTP/.* 200 ' headers
+fetch https ooblerg.xyz "$https" /v1/index.json
+cmp response /opt/ooblerg/out/repo/v1/index.json
+for file in install.sh apt/dists/noble/InRelease; do
+    fetch https squeeze.ooblerg.xyz "$https" "/$file"
+    cmp response "/srv/squeeze-archive/current/$file"
+done
+echo "Ooblerg HTTP and HTTPS checks passed on $http and $https"

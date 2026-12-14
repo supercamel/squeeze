@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the local Squeeze archive for updates to the Ooblerg listeners
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

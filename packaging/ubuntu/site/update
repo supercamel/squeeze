@@ -1,0 +1,197 @@
+#!/usr/bin/python3 -I
+"""Install only signed Squeeze releases which pass the Ooblerg listener checks."""
+import argparse
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+STATE = Path("/var/lib/squeeze-site")
+ARCHIVE = Path("/srv/squeeze-archive/current/apt")
+KEY = "/usr/local/lib/squeeze-archive/archive.gpg"
+CHECK = "/usr/local/lib/squeeze-site/check"
+UNITS = {"squeeze-http.service": "http.nut", "squeeze-https.service": "service.nut"}
+PENDING = STATE / "pending"
+ACTIVE = STATE / "active"
+REJECTED = STATE / "rejected"
+os.environ.update(LC_ALL="C", DEBIAN_FRONTEND="noninteractive", NEEDRESTART_MODE="l")
+
+
+def run(*args):
+    subprocess.run(args, check=True, stdin=subprocess.DEVNULL)
+
+
+def read(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def write(path, text):
+    tmp = path.with_suffix(".new")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def installed():
+    query = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", "squeeze"],
+                           capture_output=True, text=True)
+    return query.stdout.removeprefix("installed ") if query.stdout.startswith("installed ") else ""
+
+
+def package(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Unexpected Squeeze version " + version)
+    return STATE / ("squeeze_" + version + "_amd64.deb")
+
+
+def candidate():
+    # Separate source and lists keep general unattended upgrades out of the
+    # activation path. file: works even if the public HTTPS service is down.
+    source = STATE / "archive.list"
+    write(source, f"deb [arch=amd64 signed-by={KEY}] file:{ARCHIVE} noble main\n")
+    lists = STATE / "lists"
+    lists.mkdir(exist_ok=True)
+    options = ["-o", f"Dir::Etc::sourcelist={source}", "-o", "Dir::Etc::sourceparts=-",
+               "-o", f"Dir::State::lists={lists}", "-o", "Dir::Cache::pkgcache=",
+               "-o", "Dir::Cache::srcpkgcache="]
+    run("apt-get", *options, "-q", "-o", "APT::Update::Error-Mode=any", "update")
+    text = read("apt-cache", *options, "--no-all-versions", "show", "squeeze")
+    fields = dict(line.split(": ", 1) for line in text.splitlines() if ": " in line)
+    version = fields["Version"]
+    deb = package(version)
+    expected = "pool/main/s/squeeze/" + deb.name
+    if fields["Filename"] != expected or fields["Architecture"] != "amd64":
+        raise RuntimeError("Unexpected package metadata")
+    with tempfile.TemporaryDirectory(dir=STATE) as tmp:
+        staged = Path(tmp) / deb.name
+        shutil.copyfile(ARCHIVE / expected, staged)
+        if hashlib.sha256(staged.read_bytes()).hexdigest() != fields["SHA256"]:
+            raise RuntimeError("Package does not match the signed index")
+        if (read("dpkg-deb", "-f", staged, "Version") != version or
+                read("dpkg-deb", "-f", staged, "Package") != "squeeze" or
+                read("dpkg-deb", "-f", staged, "Architecture") != "amd64"):
+            raise RuntimeError("Unexpected Debian control data")
+        staged.chmod(0o644)
+        staged.replace(deb)
+    return version
+
+
+def trial(deb):
+    run("systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        "-p", "DynamicUser=yes", "-p", "ProtectSystem=strict", "-p", "PrivateTmp=yes",
+        "-p", "ProtectHome=yes", "-p", "NoNewPrivileges=yes", "-p", "MemoryMax=190M",
+        "-p", "CPUQuota=60%", "-p", "IPAddressDeny=any", "-p", "IPAddressAllow=localhost",
+        "-p", "RuntimeMaxSec=120s", CHECK, deb)
+
+
+def install(version):
+    deb = package(version)
+    # Disable remote sources for installation. Noble APT's --no-download
+    # also prevents its local file transport from resolving a .deb path.
+    empty = STATE / "empty.d"
+    empty.mkdir(exist_ok=True)
+    write(STATE / "empty.list", "")
+    options = ["-o", f"Dir::Etc::sourcelist={STATE}/empty.list", "-o", f"Dir::Etc::sourceparts={empty}",
+               "--no-remove", "--no-install-recommends", "--allow-downgrades", "-y", "install", deb]
+    plan = read("apt-get", "-s", *options)
+    for line in plan.splitlines():
+        if line.startswith(("Inst ", "Remv ", "Conf ")) and line.split()[1] != "squeeze":
+            raise RuntimeError("Unexpected APT change: " + line)
+    run("apt-get", *options)
+    if installed() != version:
+        raise RuntimeError("Installed package version mismatch")
+
+
+def listeners(packaged):
+    for unit, script in UNITS.items():
+        path = Path("/etc/systemd/system") / (unit + ".d") / "50-squeeze-package.conf"
+        if packaged:
+            path.parent.mkdir(exist_ok=True)
+            write(path, f"""[Service]
+BindReadOnlyPaths=/usr/share/sqgi/squeeze:/opt/squeeze-https/squeeze
+Environment=LD_LIBRARY_PATH=/usr/libexec/squeeze
+Environment=GI_TYPELIB_PATH=/usr/libexec/squeeze
+ExecStart=
+ExecStart=/usr/libexec/squeeze/sqgi /opt/squeeze-https/{script}
+""")
+        else:
+            path.unlink(missing_ok=True)
+    run("systemctl", "daemon-reload")
+    for unit in UNITS:
+        run("systemctl", "reset-failed", unit)
+        run("systemctl", "restart", unit)
+    run(CHECK)
+    run("systemctl", "is-active", *UNITS)
+
+
+def recover():
+    previous, failed = PENDING.read_text().split()
+    print(f"Restoring {previous} after failed activation of {failed}", flush=True)
+    if previous == "original":
+        if any((Path("/etc/systemd/system") / (unit + ".d") / "50-squeeze-package.conf").exists()
+               for unit in UNITS):
+            listeners(False)
+        ACTIVE.unlink(missing_ok=True)
+    else:
+        if installed() != previous:
+            install(previous)
+        listeners(True)
+        write(ACTIVE, previous)
+    write(REJECTED, failed)
+    PENDING.unlink()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true", help="test the candidate without activating it")
+    parser.add_argument("--retry", action="store_true", help="retry a failed activation")
+    args = parser.parse_args()
+    os.umask(0o022)
+    STATE.mkdir(exist_ok=True)
+    with (STATE / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        activate(args)
+
+
+def activate(args):
+    if PENDING.exists():
+        if args.check:
+            raise RuntimeError("Previous activation requires recovery")
+        recover()
+        return
+    version = candidate()
+    previous = ACTIVE.read_text().strip() if ACTIVE.exists() else "original"
+    if previous != "original" and installed() != previous:
+        raise RuntimeError("Installed Squeeze changed outside site updater")
+    if previous == version and not args.check:
+        print("Already running Squeeze " + version)
+        return
+    current = installed()
+    if current and subprocess.run(["dpkg", "--compare-versions", current, "le", version]).returncode != 0:
+        raise RuntimeError("Refusing to downgrade Squeeze")
+    if not (args.retry or args.check) and REJECTED.exists() and REJECTED.read_text() == version:
+        raise RuntimeError("Previous activation failed. Inspect logs before using --retry")
+    if previous != "original" and not package(previous).is_file():
+        raise RuntimeError("Previous package missing from the rollback cache")
+    trial(package(version))
+    if args.check:
+        return
+    run(CHECK)
+    write(PENDING, previous + " " + version)
+    try:
+        install(version)
+        listeners(True)
+        write(ACTIVE, version)
+        PENDING.unlink()
+    except BaseException:
+        recover()
+        raise
+    REJECTED.unlink(missing_ok=True)
+    print("Activated Squeeze " + version)
+
+
+if __name__ == "__main__":
+    main()

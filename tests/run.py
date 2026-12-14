@@ -43,6 +43,7 @@ def main():
     if args.service:
         run(sys.executable, "tests/service.py")
         run(sys.executable, "tests/acme.py")
+        run(sys.executable, "tests/site-update.py")
     if args.proxy or args.service:
         run(sys.executable, "tests/proxy.py", *(["--http2"] if args.http2 or args.http3 else []))
     linux = sys.platform.startswith("linux")
