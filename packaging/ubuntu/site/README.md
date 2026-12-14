@@ -2,11 +2,11 @@
 
 These files are for the Ooblerg release host only. The archive builder publishes packages independently of the running website. The timer checks the signed local APT repository every 30 minutes with up to two minutes of jitter.
 
-The two existing systemd units keep their users, credentials, socket permissions and TLS provider. Each starts the package's private interpreter. A read-only bind mount in that unit maps the package module to the import path used by the private site scripts. The original on-disk module remains available for recovery. The stock `squeeze.service` stays disabled. The site's own upstream code still requires its existing Soup 3 typelib.
+The two existing systemd units keep their users, credentials, socket permissions and TLS provider. Each starts the package's private interpreter. A read-only bind mount in that unit maps the package module to the import path used by the private site scripts. The original on-disk module remains available for recovery. The stock `squeeze.service` stays disabled. From Squeeze 0.6.0, the private listeners share `site.nut` and use Squeeze’s GIO proxy and file handlers. The HTTPS unit loads the host’s hybrid TLS provider from `/usr/local/lib/squeeze-site/gio`.
 
 ## Provision
 
-The host must already have the Squeeze archive, its pinned public key, the two custom listeners and their loopback candidate mode. Check the existing production endpoints first. The activation step can briefly interrupt downloads. Only enable it in an approved deployment window.
+Provision the host’s tested `libgioopenssl.so` in `/usr/local/lib/squeeze-site/gio/` before activation. The same module is used for candidate tests and live HTTPS. The host must already have the Squeeze archive, its pinned public key, the two custom listeners and their loopback candidate mode. Check the existing production endpoints first. The activation step can briefly interrupt downloads. Only enable it in an approved deployment window.
 
 ~~~sh
 cd packaging/ubuntu/site
@@ -24,7 +24,7 @@ sudo systemctl enable --now squeeze-site-update.timer
 
 APT uses a separate file source, index cache and trusted key for the local archive. APT verifies the signed metadata, then the updater verifies the downloaded package against its SHA-256 digest. The package and activation state live under `/var/lib/squeeze-site`. It refuses a downgrade or an installation that would change additional packages. Install any new prerequisites deliberately before retrying.
 
-Before installation, a transient unprivileged service unpacks the exact package, starts copies of the site scripts on loopback with a disposable certificate, and checks the main website, redirects, package catalogues and installer. A failed trial leaves the live listeners running. An unchanged version needs no restart.
+Before installation, a transient unprivileged service unpacks the exact package, starts copies of the site scripts on loopback with a disposable certificate, and checks the main website, redirects, both backend health endpoints, HTTP and HTTPS catalogue bytes, ranged downloads and installer. A failed trial leaves the live listeners running. An unchanged version needs no restart.
 
 The updater records the pending change, installs the candidate, restarts the two units and repeats the checks against the real listeners. On failure it restores the cached previous package and checks the listeners again. On the first cutover it can remove the two package overrides and return to the original module. An interrupted activation runs recovery on the next invocation before accessing the archive. A release that failed activation stays blocked until a newer version arrives or an operator explicitly retries.
 

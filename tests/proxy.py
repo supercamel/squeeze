@@ -73,6 +73,12 @@ class Backend(BaseHTTPRequestHandler):
         elif self.path == "/binary":
             self.send_response(200)
             body = LARGE
+        elif self.path == "/tiny-chunks":
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"1\r\nx\r\n" * 257 + b"0\r\n\r\n")
+            return
         elif self.path == "/chunks":
             self.send_response(200)
             self.send_header("Transfer-Encoding", "chunked")
@@ -103,6 +109,11 @@ class Backend(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        elif self.path in ("/download", "/mismatch"):
+            self.send_response(200)
+            self.send_header("X-Accel-Redirect", "/files/download")
+            self.send_header("Content-Type", "application/zip")
+            body = b"ignored"
         elif self.path == "/echo":
             self.send_response(201)
             self.send_header("Content-Type", self.headers.get("Content-Type", "text/plain"))
@@ -147,6 +158,7 @@ class Proxy(unittest.TestCase):
                         "-pkeyopt", "ec_paramgen_curve:prime256v1", "-subj", "/CN=logs.example.com",
                         "-addext", "subjectAltName=DNS:logs.example.com,DNS:cloud.example.com",
                         "-out", cert, "-keyout", key], check=True, capture_output=True)
+        cls.backend_port = ports[0]
         cls.tls = ssl.create_default_context(cafile=str(cert))
         cls.proc = subprocess.Popen(["sqgi", ROOT / "tests/proxy.nut", cert, key, *ports,
                                      *(["h2"] if HTTP2 else [])], stdout=subprocess.PIPE,
@@ -172,6 +184,67 @@ class Proxy(unittest.TestCase):
             content = response.read()
             self.assertEqual(response.status, status, (path, content[:120]))
             return content, response.headers
+
+    def test_route_handler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "download").write_bytes(LARGE)
+            (root / ".hidden").write_bytes(b"hidden")
+            (root / "nested").mkdir()
+            (root / "nested/data").write_bytes(b"ok")
+            if os.name != "nt":
+                (root / "alias").symlink_to("download")
+                (root / "nested/link").symlink_to("../download")
+            with subprocess.Popen(["sqgi", ROOT / "tests/proxy-route.nut", self.backend_port, root],
+                                  stdout=subprocess.PIPE, cwd=root) as proc:
+                try:
+                    port = int(read_status(proc))
+
+                    def fetch(path, status=200, method="GET", data=None, **headers):
+                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                        try:
+                            conn.request(method, path, data, headers)
+                            with conn.getresponse() as r:
+                                result = r.read()
+                                self.assertEqual(r.status, status, (path, result[:128]))
+                                return result, r.headers
+                        finally:
+                            conn.close()
+
+                    self.assertEqual(fetch("/ready")[0], b"ready")
+                    fetch("/only", 405)
+                    data, fields = fetch("/mapped?x=%2B", Cookie="private", **{
+                        "X-Signature": "signed", "X-Forwarded-For": "unused"})
+                    upstream = json.loads(data)
+                    self.assertEqual(upstream["path"], "/inspect?x=%2B")
+                    self.assertEqual(upstream["headers"]["x-signature"], "signed")
+                    self.assertEqual(upstream["headers"]["x-forwarded-for"], "127.0.0.1")
+                    self.assertEqual(upstream["headers"]["x-forwarded-proto"], "http")
+                    self.assertNotIn("cookie", upstream["headers"])
+                    data, fields = fetch("/echo", 201, "POST", b"raw\0body", **{"Content-Type": "application/octet-stream"})
+                    self.assertEqual(data, b"raw\0body")
+                    self.assertEqual(fields["Content-Type"], "application/octet-stream")
+                    self.assertEqual(fetch("/tiny-chunks")[0], b"x" * 257)
+                    self.assertEqual(fetch("/chunks")[0], b"a\0bxyz")
+                    self.assertEqual(fetch("/until-close")[0], b"hello")
+                    self.assertEqual(fetch("/empty", 204)[0], b"")
+                    self.assertNotIn("Set-Cookie", fetch("/redirect", 302)[1])
+                    fetch("/delay", 504)
+                    for path in ("/binary", "/progress", "/early-end", "/bad-status", "/mismatch"):
+                        fetch(path, 502)
+                    for path in ("/.hidden", "/alias", "/nested/link"):
+                        fetch(path, 404)
+                    self.assertEqual(fetch("/nested/data")[0], b"ok")
+                    data, fields = fetch("/download")
+                    self.assertEqual(data, LARGE)
+                    self.assertNotIn("X-Accel-Redirect", fields)
+                    self.assertEqual(fields["Content-Type"], "application/zip")
+                    self.assertEqual(int(fetch("/download", method="HEAD")[1]["Content-Length"]), len(LARGE))
+                    fetch("/download", 304, **{"If-None-Match": fields["ETag"]})
+                    self.assertEqual(fetch("/download", 206, Range="bytes=3-5")[0], LARGE[3:6])
+                    fetch("/download", 416, Range="bytes=1000000-")
+                finally:
+                    proc.terminate()
 
     def test_busy_producer_releases_upstream(self):
         # Four responses occupy the per-peer producer budget. A fifth

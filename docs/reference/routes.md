@@ -18,6 +18,7 @@ The DELETE example demonstrates response framing only. A protected route also re
 - The first matching registration for the requested method wins. An earlier `/items/:id` can match `/items/latest` before a later literal. Register the literal first when it should win.
 - A parameter captures one nonempty path segment. The query is excluded and percent encoding is preserved. `/items` and `/items/` are distinct.
 - HEAD uses an explicit HEAD handler if available, otherwise the first matching GET. The server suppresses the body and skips stream producers.
+- `app.get_fallback(options, handler)` handles GET and HEAD only when no path matches. An explicit POST-only path still rejects GET. The fallback uses normal route admission and access checks.
 - With a matching path but no method, automatic OPTIONS returns 204 with `Allow`. Other unsupported methods return 405. A missing path returns 404. Explicit OPTIONS handlers take priority.
 
 ## Handler signatures
@@ -74,3 +75,26 @@ app.use(function(req, res) {
 ~~~
 
 Admission selects a route and performs access checks before hooks. The body is available and any input schema has run. Changing `req.path` or `req.method` cannot switch handlers. Captures are assigned to `req.params` when the route handler runs. Use the authorizer's `view.params` for resource checks. Automatic CORS preflight follows a separate path.
+
+## Proxy a single route or stream a local file
+
+For a whole virtual host use `server.proxy` in the [service configuration](../deploy/service.md). A Squirrel application with a mix of local routes, downloads and backend calls can use the flexible response API.
+
+~~~squirrel
+local app = S.DevelopmentServer({responseBytes=1048576}).allow_loopback()
+local catalog = S.proxyRoute("http://localhost:8081", {
+    headers=["User-Agent"],
+    timeoutMs=5000
+})
+app.get("/catalog", {public=true, bodyBytes=0}, catalog)
+app.get("/guide", {public=true, bodyBytes=0}, function(req, res) {
+    return S.sendFile(req, res, "/srv/public", "/guide.pdf", "application/pdf")
+})
+app.run(8080)
+~~~
+
+`S.proxyRoute` connects to a fixed loopback HTTP origin through GIO. It sends the original method, target, Host and body, sets the forwarding scheme and peer address, and forwards only the additional request headers you list. Include `Content-Type` for typed request bodies. Use `target=@(req) "/new-path"` to replace the entire request target, including the query. Set `timeoutMs` below the route deadline. The default is 90% of the server’s handler time limit.
+
+The handler returns the upstream status, content type and bounded body. It discards cookies and other upstream response headers and never follows redirects. A synchronous `onResponse(req, res, reply)` hook can inspect `reply.status`, `reply.mime` and `reply.accel` (the optional X-Accel-Redirect value). Return true after providing a response to skip the upstream body. Always check any internal redirect against the exact expected resource before serving a file.
+
+`S.sendFile` streams GET and HEAD responses with ETag, Last-Modified and single byte ranges. Use a trusted, read-only tree with an absolute document root and a slash-prefixed path. Each of up to 24 components must pass `S.publicName(name)`, which accepts ASCII letters, digits and `-_.+~`, excludes leading dots and limits names to 255 bytes. Symlinks below the root are rejected. Only trusted publishers should be able to modify this tree.

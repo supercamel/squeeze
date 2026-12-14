@@ -110,11 +110,12 @@ def listeners(packaged):
         path = Path("/etc/systemd/system") / (unit + ".d") / "50-squeeze-package.conf"
         if packaged:
             path.parent.mkdir(exist_ok=True)
+            tls = "Environment=GIO_MODULE_DIR=/usr/local/lib/squeeze-site/gio\n" if unit == "squeeze-https.service" else ""
             write(path, f"""[Service]
 BindReadOnlyPaths=/usr/share/sqgi/squeeze:/opt/squeeze-https/squeeze
 Environment=LD_LIBRARY_PATH=/usr/libexec/squeeze
 Environment=GI_TYPELIB_PATH=/usr/libexec/squeeze
-ExecStart=
+{tls}ExecStart=
 ExecStart=/usr/libexec/squeeze/sqgi /opt/squeeze-https/{script}
 """)
         else:

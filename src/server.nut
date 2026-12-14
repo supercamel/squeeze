@@ -320,6 +320,15 @@ return function(S) {
             files.append(source)
             return @(req,res) source.serve(req,res,width)
         }
+        getFallback=null
+        function get_fallback(options,handler) {
+            if (getFallback) throw "duplicate GET fallback"
+            // A GET never has an asterisk-form target. Keep the route in the
+            // ordinary list for startup access checks and admission policy.
+            route("GET","*",options,handler)
+            getFallback=literals["*"].pop()
+            return this
+        }
         function route(method,path,options,handler=null) {
             configure()
             if (handler==null) {handler=options;options={}}
@@ -585,6 +594,10 @@ return function(S) {
                 if (route.method=="GET" && allowed.find("HEAD")==null) allowed.append("HEAD")
                 if (req.method=="HEAD" && route.method=="GET" && fallback==null)
                     fallback={route=route,params=params}
+            }
+            if (!fallback && !allowed.len() && getFallback) {
+                if (req.method=="GET" || req.method=="HEAD") return {route=getFallback,params={}}
+                allowed=["GET","HEAD"]
             }
             return fallback?fallback:{route=null,allowed=allowed}
         }

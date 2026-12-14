@@ -156,7 +156,7 @@ return function(S) {
                 if (name=="close") head.persistent=false
                 skip[name]<-true
             }
-        local mime="application/octet-stream", length=null, chunked=false, seen={}
+        local mime="application/octet-stream", length=null, chunked=false, seen={}, accel=null
         foreach (pair in fields) {
             local name=pair[0], value=pair[1]
             if (name=="content-length") {
@@ -173,14 +173,106 @@ return function(S) {
             if (name=="content-type") {mime=value;continue}
             if (name=="content-encoding" && value.tolower()!="identity" && value.tolower()!=encoding)
                 throw "unexpected encoding"
+            if (!res) {
+                if (name=="x-accel-redirect") accel=value
+                continue
+            }
             if (name=="set-cookie" && !settings.cookies) continue
             if (name=="location" || name=="content-location")
                 value=location(value,origin,req.headers.host)
             if (name=="set-cookie") value=hostCookie(value)
             res.header(name,value)
         }
-        res.status(code)
-        return {mime=mime,length=length,chunked=chunked,persistent=head.persistent,empty=code==204 || code==205 || code==304}
+        if (res) res.status(code)
+        return {mime=mime,accel=accel,length=length,chunked=chunked,
+            persistent=head.persistent,empty=code==204 || code==205 || code==304}
+    }
+
+    // A handler for a single application route. Reuse the reverse proxy's
+    // parser and framing, but let the app own all client-facing headers.
+    S.proxyRoute <- function(url,options={}) {
+        local origin=originFor(url), client=Gio.SocketClient.new()
+        client.set_enable_proxy(false)
+        local headers={}, rewrite=null, inspect=null, timeout=null
+        foreach (k,v in options) {
+            if (k=="headers" && typeof v=="array") {
+                foreach (key in v) {
+                    if (typeof key!="string" || !S.token(key)) throw "invalid proxy header"
+                    local name=key.tolower()
+                    if (name in hop || name=="host" || name=="expect" || name=="accept-encoding" ||
+                        name=="forwarded" || name=="x-real-ip" || name.find("x-forwarded-")==0 ||
+                        name.find("_")!=null) throw "reserved proxy header"
+                    headers[name]<-true
+                }
+            } else if (k=="target" && typeof v=="function") rewrite=v
+            else if (k=="onResponse" && typeof v=="function") inspect=v
+            else if (k=="timeoutMs" && typeof v=="integer" && v>0 && v<=3600000) timeout=v
+            else throw "invalid proxy route option"
+        }
+        return async function(req,res) {
+            local limits=res.charge.server.limits
+            local target=rewrite?rewrite(req):req.target
+            if (methods.find(req.method)==null || req.upgrade) S.fail(405)
+            if (typeof target!="string" || target.find("/")!=0 || target.find("//")==0) S.fail(400)
+            local lines=[req.method+" "+target+" HTTP/1.1","Host: "+req.headers.host,
+                "X-Forwarded-Proto: "+(req.secure?"https":"http"),"X-Forwarded-For: "+req.peerIp,
+                "X-Real-IP: "+req.peerIp,"Connection: close","Accept-Encoding: identity"]
+            foreach (name,_ in headers) if (name in req.headers) lines.append(name+": "+req.headers[name])
+            if (req.body.len() || req.method=="POST" || req.chunked || "content-length" in req.headers)
+                lines.append("Content-Length: "+req.body.len())
+            S.parseHead(lines,limits)
+            local upstream=null, pending=null, timer=null
+            local ms=timeout?timeout:max(1,limits.handlerMs*9/10)
+            timer=sqgi.timeout_add(ms,function() {
+                timer=null
+                if (upstream) upstream.abort()
+                else if (pending) pending.cancel("upstream connect timeout")
+                return false
+            })
+            local head, reply, parts=[], batch=[], size=0, handled=false, appError=false
+            try {
+                pending=client.connect_async(origin.address)
+                local raw=await pending
+                upstream=Upstream(raw,limits)
+                if (timer==null || req.cancelled) throw "expired"
+                await upstream.send(lines.append("").append("").join("\r\n"))
+                if (req.body.len()) await upstream.send(req.body)
+                head=await upstream.readResponse()
+                reply=response(head,origin,req,null,null,"identity")
+                if (inspect) {
+                    appError=true
+                    handled=inspect(req,res,{status=head.code,mime=reply.mime,accel=reply.accel})==true
+                    appError=false
+                }
+                if (!handled && !reply.empty) {
+                    if (reply.length!=null && reply.length>limits.responseBytes) throw "upstream too large"
+                    if (req.method!="HEAD") await upstream.pump(reply,async function(part) {
+                        size+=part.len()
+                        if (req.cancelled || size>limits.responseBytes) throw "upstream too large"
+                        appError=true
+                        res.charge.output(size)
+                        appError=false
+                        // Bound per-fragment storage even on short reads.
+                        batch.append(part)
+                        if (batch.len()==128) {parts.append(S.concat(batch));batch.clear()}
+                    })
+                }
+            } catch (e) {
+                if (upstream) upstream.abort()
+                if (timer==null) S.fail(504)
+                sqgi.source_remove(timer)
+                if (appError) throw e
+                S.fail(502)
+            }
+            sqgi.source_remove(timer)
+            upstream.abort()
+            if (handled) return
+            res.status(head.code)
+            if (reply.empty) return
+            if (req.method=="HEAD") return res.stream(function(_) {},reply.mime,reply.length)
+            if (batch.len()) parts.append(S.concat(batch))
+            res.bytes(S.concat(parts),reply.mime)
+        }
     }
 
     // Apply Squeeze's browser defaults only when a backend hasn't supplied

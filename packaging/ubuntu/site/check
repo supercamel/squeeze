@@ -15,6 +15,7 @@ if [[ $# == 1 ]]; then
     https=19443
     dpkg-deb -x "$1" root
     cp /opt/squeeze-https/{http,service}.nut .
+    if [[ -f /opt/squeeze-https/site.nut ]]; then cp /opt/squeeze-https/site.nut .; fi
     ln -s "$PWD/root/usr/share/sqgi/squeeze" squeeze
     openssl req -x509 -nodes -days 1 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
         -keyout key.pem -out chain.pem -subj /CN=ooblerg.xyz \
@@ -24,7 +25,7 @@ if [[ $# == 1 ]]; then
     export SQUEEZE_CANDIDATE=1 CREDENTIALS_DIRECTORY="$PWD" SQGI_JIT=0 GSETTINGS_BACKEND=memory
     LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" "$runtime/sqgi" "$PWD/http.nut" &
     hp=$!
-    GIO_MODULE_DIR=/opt/squeeze-staging/current/gio GIO_USE_TLS=openssl SQUEEZE_TLS=hybrid \
+    GIO_MODULE_DIR=/usr/local/lib/squeeze-site/gio GIO_USE_TLS=openssl SQUEEZE_TLS=hybrid \
         LD_LIBRARY_PATH="$runtime" GI_TYPELIB_PATH="$runtime" "$runtime/sqgi" "$PWD/service.nut" &
     sp=$!
     trap 'kill "$hp" "$sp" 2>/dev/null || true; wait || true; rm -r -- "$work"' EXIT
@@ -32,7 +33,8 @@ fi
 
 fetch() {
     local scheme=$1 host=$2 port=$3 path=$4
-    curl -fsS --noproxy '*' --max-time 10 --retry 4 --retry-delay 1 --retry-connrefused \
+    shift 4
+    curl -fsS "$@" --noproxy '*' --max-time 10 --retry 4 --retry-delay 1 --retry-connrefused \
         --resolve "$host:$port:127.0.0.1" -H "Host: $host" "${tls[@]}" \
         -D headers -o response "$scheme://$host:$port$path"
 }
@@ -46,8 +48,16 @@ for host in ooblerg.xyz www.ooblerg.xyz; do
 done
 fetch https ooblerg.xyz "$https" /healthz
 grep -q '^HTTP/.* 200 ' headers
+fetch https ooblerg.xyz "$https" /ebay/deletion/health
+grep -q '^HTTP/.* 200 ' headers
+index=/opt/ooblerg/out/repo/v1/index.json
+fetch http ooblerg.xyz "$http" /v1/index.json
+cmp response "$index"
 fetch https ooblerg.xyz "$https" /v1/index.json
-cmp response /opt/ooblerg/out/repo/v1/index.json
+cmp response "$index"
+fetch https ooblerg.xyz "$https" /v1/index.json -H 'Range: bytes=3-10'
+grep -q '^HTTP/.* 206 ' headers
+cmp response <(dd if="$index" bs=1 skip=3 count=8 status=none)
 for file in install.sh apt/dists/noble/InRelease; do
     fetch https squeeze.ooblerg.xyz "$https" "/$file"
     cmp response "/srv/squeeze-archive/current/$file"
