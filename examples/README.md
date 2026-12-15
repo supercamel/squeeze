@@ -2,6 +2,8 @@
 
 Start with [Hello world](01-basics/hello.nut) for a single route, [the task API](03-apps/tasks.nut) for a JSON service, [the juice bar poll](03-apps/poll/server.nut) for a browser app, [Switchback](#switchback-members-only-blog) for a login page and protected posts, or [the GTK4 counter](#gtk4-desktop-counter) to embed HTTP in a desktop app.
 
+For a larger project, try the [Patchbay issue tracker](../apps/patchbay/README.md). It combines the browser interface, JSON API and async SQLite worker in a standalone application.
+
 On Windows, [install `squeeze` with Ooblerg](../docs/start/windows.md). To try the installed module, copy [the embedded app](03-apps/embedded/main.nut) and [its manifest](03-apps/embedded/sqgipkg.json) to an empty folder and follow the [embedding guide](../docs/start/embed.md).
 
 Run these commands from the repository root. Start one server at a time and stop it with Ctrl+C. The examples bind to loopback. With SQGI on your PATH, the shortest way to get started is

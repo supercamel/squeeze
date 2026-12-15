@@ -4,6 +4,8 @@ Squeeze is an HTTPS reverse proxy and HTTP server library for [SQGI Squirrel](ht
 
 [**Read the Docs**](https://squeeze.readthedocs.io/en/latest/) · [Runnable examples](examples/README.md) · [API index](https://squeeze.readthedocs.io/en/latest/reference/api/)
 
+[Patchbay issue tracker](apps/patchbay/) · [Agent guide](AGENTS.md) · [SQGI skill](https://github.com/supercamel/sqgi/tree/master/skills/sqgi) · [Stockroom dashboard](https://github.com/supercamel/sqsql/tree/main/apps/stockroom) · [llms.txt](llms.txt)
+
 ## Why use Squeeze?
 
 - **Share one HTTPS port across services.** [Configure the Ubuntu front end](docs/deploy/service.md) with a short Squirrel script that maps each hostname to a local app.
@@ -35,6 +37,12 @@ return function(app) {
     app.get("/hello/:name", { public = true }, @(req) "Hello, " + req.params.name + "!\n")
 }
 ```
+
+## Explore a complete app
+
+[Patchbay](apps/patchbay/) is a local issue tracker with a board, list, keyboard shortcuts and an authenticated JSON API backed by SQLite. With the Squeeze and sqsql modules installed, run `sqgi apps/patchbay/main.nut --demo` to try a disposable board. The [walkthrough](apps/patchbay/README.md) follows an edit from the browser through Squeeze to an async SQLite worker.
+
+[![Patchbay issue tracker](apps/patchbay/board.png)](apps/patchbay/)
 
 ## Ship it
 

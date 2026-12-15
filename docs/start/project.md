@@ -22,6 +22,7 @@ The development server listens on loopback. It tries port 8080 and picks a free 
 | `sqgipkg.json` | Desktop name, version, application ID, Squirrel modules and packaging options |
 | `main.nut` | Start the packaged desktop app on loopback |
 | `test.nut` | Exercise the greeting handler without opening a port |
+| `AGENTS.md` | Give coding assistants the entry points, route guidance and verification commands. This file stays in the project directory. |
 | `deploy.sh` | Run tests, build and invoke the Ubuntu deployment command |
 
 List each additional runtime file in `dependencies` using paths relative to the project. Keep secrets outside this list. The `public` directory only contains assets that your routes explicitly serve. Declaring a dependency does not create a route.

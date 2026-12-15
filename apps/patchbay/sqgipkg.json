@@ -1,0 +1,12 @@
+{
+  "schema_version": 3,
+  "name": "Patchbay",
+  "id": "org.example.Patchbay",
+  "entry": "main.nut",
+  "modules": ["squeeze", "sqsql"],
+  "assets": ["public"],
+  "targets": {
+    "linux": { "packages": ["sqsql"], "deb_packages": ["libsqlite3-0"] },
+    "windows": { "format": "dir", "console": true, "packages": ["sqsql"] }
+  }
+}

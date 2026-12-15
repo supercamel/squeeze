@@ -57,6 +57,16 @@ squeeze build
 sudo squeeze deploy ""$@""
 ")
         write(".gitignore","site.squeeze\ndist/\n")
+        write("AGENTS.md",@"
+# Working on this Squeeze project
+
+- Edit `site.nut` for routes. Keep its registration function. The CLI starts the listener and `main.nut` starts the packaged app.
+- Declare access, input limits and output fields on each route. Keep private data out of public responses. For a boolean use `output = { ok = ""bool"" }` and return `{ ok = true }`.
+- Extend `test.nut` for new behavior. Run `sqgicheck site.nut test.nut`, `squeeze test` and `squeeze build` here. Exercise changed routes with `squeeze dev` on loopback.
+- List runtime files in `squeeze.json`. Use `sqgipkg.json` for distribution settings. Leave generated `site.squeeze` and `dist/` to the build tools.
+
+[Route policies](https://squeeze.readthedocs.io/en/latest/reference/routes/) · [Schema types](https://squeeze.readthedocs.io/en/latest/reference/json/) · [Squeeze topic index](https://squeeze.readthedocs.io/en/latest/llms.txt)
+".slice(1))
         write("README.md","# "+name+"\n\nRun 'squeeze dev' and open the address it prints.\n"+
             "Edit site.nut and public/welcome.txt. List additional runtime files in squeeze.json.\n"+
             "Run 'squeeze package' for Linux or 'squeeze package --target windows' for Windows.\n"+

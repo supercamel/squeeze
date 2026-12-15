@@ -25,12 +25,20 @@ with tempfile.TemporaryDirectory() as tmp:
     cli("new", "my-blog")
     cli("new", "my-blog", ok=False)
     os.chdir("my-blog")
+    guide = Path("AGENTS.md").read_text(encoding="utf-8")
+    for step in ("site.nut", "test.nut", "squeeze test", "squeeze build", "llms.txt"):
+        assert step in guide, step
     cli("test")
     cli("build")
     manifest = Path("site.squeeze")
     pinned = manifest.read_bytes()
     assert list(json.loads(pinned)["dependencies"]) == ["public/welcome.txt"]
-    proc = subprocess.Popen([CLI, "dev", "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    # The source launcher prints an auto-selection notice before the URL
+    # on machines without the optional hybrid TLS build.
+    env = os.environ.copy()
+    env.setdefault("SQUEEZE_TLS", "system")
+    proc = subprocess.Popen([CLI, "dev", "--port", "0"], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, start_new_session=True, env=env)
     try:
         url = read_status(proc).decode().split()[-1]
         def get(path="/"):

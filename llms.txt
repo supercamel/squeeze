@@ -1,0 +1,35 @@
+# Squeeze
+
+> Build HTTP services in SQGI Squirrel. Start with squeeze new, or embed a loopback listener in an existing GLib application. Declare access, body limits and output schemas on each route.
+
+## Start here
+
+- [Create and test a project](https://squeeze.readthedocs.io/en/latest/start/project/)
+- [Run a web service](https://squeeze.readthedocs.io/en/latest/start/tutorial/)
+- [Embed in an app](https://squeeze.readthedocs.io/en/latest/start/embed/)
+- [Patchbay issue tracker with SQLite](https://squeeze.readthedocs.io/en/latest/guides/patchbay/)
+- [Complete task API](https://squeeze.readthedocs.io/en/latest/guides/tasks/)
+- [Protect a route](https://squeeze.readthedocs.io/en/latest/guides/access/)
+- [Runnable examples](https://squeeze.readthedocs.io/en/latest/start/examples/)
+
+## Contracts
+
+- [CLI](https://squeeze.readthedocs.io/en/latest/reference/cli/)
+- [Listeners](https://squeeze.readthedocs.io/en/latest/reference/servers/)
+- [Routing](https://squeeze.readthedocs.io/en/latest/reference/routes/)
+- [Messages](https://squeeze.readthedocs.io/en/latest/reference/messages/)
+- [JSON schemas](https://squeeze.readthedocs.io/en/latest/reference/json/)
+- [Browser policy](https://squeeze.readthedocs.io/en/latest/reference/browser/)
+- [Operating limits](https://squeeze.readthedocs.io/en/latest/reference/limits/)
+- [Testing](https://squeeze.readthedocs.io/en/latest/contributing/testing/)
+
+## Related projects
+
+- [SQGI language and tools](https://sqgi.readthedocs.io/en/latest/llms.txt)
+- [Query a database from Squeeze](https://sqsql.readthedocs.io/en/latest/guides/squeeze/)
+- [Patchbay sources](https://github.com/supercamel/squeeze/tree/main/apps/patchbay)
+- [Stockroom dashboard sources](https://github.com/supercamel/sqsql/tree/main/apps/stockroom)
+
+## Optional
+
+- [Full handbook in Markdown](https://squeeze.readthedocs.io/en/latest/llms-full.txt)

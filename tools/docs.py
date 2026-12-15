@@ -12,6 +12,8 @@ from pygments.token import Keyword
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {
+    "apps/patchbay/README.md": "guides/patchbay.md",
+    "apps/patchbay/board.png": "guides/patchbay.png",
     "examples/README.md": "start/examples.md",
     "PRODUCTION.md": "deploy/production.md",
     "LIMITS.md": "reference/limits.md",
@@ -35,7 +37,7 @@ def on_files(files, *, config):
 
 
 def on_serve(server, *, config, builder):
-    for name in ["examples", "PRODUCTION.md", "LIMITS.md", "SECURITY-REGRESSIONS.md"]:
+    for name in ["examples", *GUIDES]:
         server.watch(str(ROOT / name), builder)
     return server
 
@@ -77,6 +79,7 @@ def on_page_markdown(markdown, *, page, config, **kwargs):
     # Highlight at build time so a page makes no requests to a code CDN.
     markdown = re.sub(r"^\[(examples/[\w/-]+\.nut)\]\(" + re.escape(repo) + r"\1\)$",
                       example, markdown, flags=re.M)
+    page.source_markdown = markdown
     return re.sub(r"^(~~~|```)(?:squirrel|nut)\n(.*?)^\1$",
                   lambda m: highlight(m[2], SquirrelLexer(), HtmlFormatter(cssclass="codehilite")),
                   markdown, flags=re.M | re.S)

@@ -31,6 +31,8 @@ Run `squeeze run site.nut` and open [127.0.0.1:8080](http://127.0.0.1:8080/). Fr
 
 | I want to… | Start here |
 |---|---|
+| Explore a complete browser app | [Patchbay issue tracker](../apps/patchbay/README.md) with async SQLite and conditional updates |
+| Work with a coding agent | [SQGI skill and setup](https://sqgi.readthedocs.io/en/latest/agents/) and [Squeeze topic index](https://squeeze.readthedocs.io/en/latest/llms.txt) |
 | See working code | [Examples by difficulty](../examples/README.md) and [task API walkthrough](guides/tasks.md) |
 | Store app data in a SQL database | [sqsql documentation](https://sqsql.readthedocs.io/) and [source on GitHub](https://github.com/supercamel/sqsql) |
 | Add HTTP to an existing event loop | [GTK4 desktop and Android](guides/gtk.md) |

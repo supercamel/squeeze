@@ -11,3 +11,5 @@ __pycache__/
 .env.*
 *.p12
 *.pfx
+
+/apps/*/dist-*/
