@@ -14,7 +14,9 @@ local suite=async function() {
     T.section("storage eligibility across methods, statuses and request fields")
     local policy=S.Security({csrf=false})
     foreach (method in ["GET","HEAD","POST","PUT","PATCH","OPTIONS","DELETE"])
-    foreach (input in [null,"Cookie: feature=on","Authorization: Example","Proxy-Authorization: Example","Cookie:"])
+    // A credential field still rules out storage when its value trims to empty.
+    foreach (input in [null,"Cookie: feature=on","Authorization: Example","Proxy-Authorization: Example",
+                       "Cookie:","aUtHoRiZaTiOn:","Proxy-Authorization: \t"])
     foreach (mode in [null,"public, max-age=3600","private, max-age=90","no-cache"]) {
         local req=request(method,input==null?[]:[input])
         local plan=policy.inspect(req)

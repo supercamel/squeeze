@@ -207,21 +207,29 @@ local before=S.httpDate(GLib.DateTime.new_now_utc()), actual=encode(), after=S.h
 T.check(actual.find("Date: "+before+"\r\n")!=null || actual.find("Date: "+after+"\r\n")!=null,"UTC date")
 
 T.section("default wire headers are isolated across responses")
-foreach (mime in ["application/json","text/plain; charset=utf-8"]) {
-    foreach (name in ["Content-Type","content-type","CoNtEnT-tYpE"]) {
-        local raw=name+": "+mime
+local wireDefaults=clone policy.common
+wireDefaults.append(["Cache-Control","no-store"])
+wireDefaults.append(["Content-Type","application/json"])
+wireDefaults.append(["Content-Type","text/plain; charset=utf-8"])
+foreach (entry in wireDefaults) {
+    local key=entry[0], value=entry[1], lower=key.tolower()
+    local names=[key,lower,key.toupper()]
+    if (key=="Content-Type") names.append("CoNtEnT-tYpE")
+    foreach (name in names) {
+        local raw=name+": "+value
         local pair=S.parseResponseField(raw)
-        T.check(pair[0]=="content-type" && pair[1]==mime,"parsed "+raw)
+        T.check(pair[0]==lower && pair[1]==value,"parsed "+raw)
         pair[0]="other"
         pair[1]="changed"
-        T.equal(S.parseResponseField(raw).join(": "),"content-type: "+mime,"fresh pair")
-        local reply=S.Response().header(name,mime)
+        T.equal(S.parseResponseField(name+": custom")[1],"custom","edited value "+name)
+        T.equal(S.parseResponseField(raw).join(": "),lower+": "+value,"fresh pair "+name)
+        local reply=S.Response().header(name,value)
         local render=@() S.serialize(reply,"HTTP/1.1",true,S.defaults)
         T.check(render().contains("\r\n"+raw+"\r\n"),"preserve original casing")
-        reply.headers[0][1]=mime+"\0"
+        reply.headers[0][1]=value+"\0"
         T.rejects(render,"invalid response header","embedded NUL on cached key")
-        reply.headers[0][1]=mime
-        reply.header("content-type",mime)
+        reply.headers[0][1]=value
+        reply.header(name==lower?key:lower,value)
         T.rejects(render,"reserved or repeated header","duplicate across case variants")
     }
 }

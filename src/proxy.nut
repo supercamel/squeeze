@@ -55,6 +55,8 @@ return function(S) {
     // Share the server's bounded line reader, partial writes and cancellable
     // GIO operations. Response framing differs from incoming request framing.
     local Upstream=class extends S.Stream {
+        socket=null
+
         // Parse complete status and header lines without a task per line.
         // The stream reader handles lines split across reads.
         function bufferedLine(limit) {
@@ -457,10 +459,13 @@ return function(S) {
 
     // An idle connection is eligible only after a complete length-delimited
     // response with no extra bytes. Never replay a request after a write.
+    local io=GLib.IOCondition
+    local activity=io.in|io.hup|io.err
     local clean=function(stream) {
-        local io=GLib.IOCondition
-        return !stream.expired && stream.offset==stream.buffered.len() &&
-            !stream.raw.get_socket().condition_check(io.in|io.hup|io.err)
+        if (stream.expired || stream.offset!=stream.buffered.len()) return false
+        // Each upstream owns one socket. Poll it again on every handoff.
+        if (stream.socket==null) stream.socket=stream.raw.get_socket()
+        return !stream.socket.condition_check(activity)
     }
     local idleCount=0
     // A burst can fill the idle pool and immediately empty it again. Only

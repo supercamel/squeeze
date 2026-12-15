@@ -756,7 +756,18 @@ return function(S) {
             try {
                 if (!conn.expired) {
                     conn.arm(limits.writeMs)
-                    await conn.control(conn.io.close_async(0))
+                    local closing=conn.io.close_async(0)
+                    // GIO can close a plain TCP socket before queueing its
+                    // completion. Return its slot before the next accept,
+                    // but still consume the result of the asynchronous close.
+                    if (conn.io==conn.raw && conn.raw instanceof Gio.TcpConnection &&
+                        !(conn.raw instanceof Gio.TcpWrapperConnection) &&
+                        !conn.raw.get_graceful_disconnect() && conn.raw.get_socket().is_closed()) {
+                        conn.abort()
+                        await closing
+                        return
+                    }
+                    await conn.control(closing)
                 }
             } catch (_) {}
             conn.abort()

@@ -8,11 +8,11 @@ proxy.proxy_host(host,"http://localhost:8080",{public=true})
 local front=proxy.front, route=proxy.bindings[host]
 front.mapHosts(proxy.bindings,443)
 local head="HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n", body="a\0\xff"
-local exchange=async function(pieces,status=200) {
+local exchange=async function(pieces,status=200,requestFields="") {
     local upstream=T.Pipe(pieces)
     local client={connect_async=async function(address) {return upstream}}
     route.handler=@(req,res) proxy.forward(client,route.site,req,res)
-    local wire=T.Pipe(["GET / HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n"])
+    local wire=T.Pipe(["GET / HTTP/1.1\r\nHost: "+host+"\r\n"+requestFields+"Connection: close\r\n\r\n"])
     await front.handle(S.Stream(wire,front.limits),null)
     local result=wire.output()
     T.equal(result.slice(9,12),status.tostring(),"status")
@@ -37,6 +37,24 @@ T.run(async function() {
         T.equal(out.split("x-frame-options:").len(),2,"one frame policy")
         T.check(out.contains("x-frame-options: sameorigin\r\n"),"upstream override")
         T.check(out.contains("x-content-type-options: nosniff\r\n"),"other defaults")
+    }
+    T.section("cache and browser policy stay local to each exchange")
+    local shared="HTTP/1.1 200 OK\r\nCache-Control: public, max-age=60\r\n"+
+        "Content-Length: 3\r\n\r\n"+body
+    foreach (split in [false,true]) {
+        foreach (requestFields in ["","Cookie: theme=dark\r\n",""]) {
+            local pieces=split?T.chop(shared,1):[shared]
+            local out=(await exchange(pieces,200,requestFields)).tolower()
+            T.equal(out.split("\r\ncache-control:").len(),2,"single cache policy")
+            T.equal(out.split("\r\nx-frame-options:").len(),2,"single frame policy")
+            T.check(out.contains("\r\nx-frame-options: deny\r\n"),"previous override cleared")
+            if (requestFields=="") {
+                T.check(out.contains("\r\ncache-control: public, max-age=60\r\n"),"anonymous response")
+                T.check(out.contains("\r\nvary: cookie, authorization\r\n"),"vary by credentials")
+            } else {
+                T.check(out.contains("\r\ncache-control: no-store\r\n"),"private response")
+            }
+        }
     }
     T.section("Connection exclusions belong to just one response")
     local status="HTTP/1.1 200 OK\r\n", fields="X-One: a\r\nX-Two: b\r\nContent-Length: 3\r\n\r\n"
@@ -84,9 +102,12 @@ T.run(async function() {
     local Socket=class extends T.Pipe {
         checks=0
         dirtyAt=null
+        events=0
+        lookups=0
+        function get_socket() {++lookups;return this}
         function condition_check(mask) {
             ++checks
-            return dirtyAt==checks?mask:0
+            return dirtyAt==checks?mask:(events&mask)
         }
     }
     local pooled=S.ReverseProxy({},T.bulkRates)
@@ -132,7 +153,28 @@ T.run(async function() {
     T.equal(opened.len(),1,"handoff avoided another connect")
     T.equal(used.output().split("GET ").len(),4,"each request written exactly once")
     T.check(origin.waiting.len()==0 && origin.idle.len()==1 && waiting.res.body==body,"body and idle slot")
+    T.equal(used.lookups,1,"one socket per upstream")
+    T.equal(used.checks,5,"check every return, idle checkout and direct handoff")
     origin.idle[0].abort()
+
+    T.section("idle socket state can change between requests")
+    local io=GLib.IOCondition
+    foreach (event in [io.in,io.hup,io.err]) {
+        opened.clear()
+        origin.preferReuse=false
+        local warm=start("/warm")
+        await warm.task
+        local idle=opened[0]
+        T.check(idle.checks==1 && origin.idle.len()==1,"checked before pooling")
+        idle.events=event
+        local replacement=start("/fresh")
+        await replacement.task
+        T.check(idle.checks==2 && idle.closes==1,"discard on changed socket state")
+        T.check(!idle.output().contains("GET /fresh "),"no write to stale socket")
+        T.check(opened.len()==2 && opened[1].output().contains("GET /fresh ") &&
+            replacement.res.body==body,"replacement gets the request")
+        origin.idle[0].abort()
+    }
 
     T.section("recheck the socket and request before writing")
     foreach (mode in ["stale","cancel","busy"]) {

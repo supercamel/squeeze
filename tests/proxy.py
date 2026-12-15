@@ -329,14 +329,29 @@ class Proxy(unittest.TestCase):
 
     def test_hosts_on_one_connection(self):
         path = "/v1/%69tems?a=one%20two&b=%32&b=3"
+        defaults = {
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Cross-Origin-Opener-Policy": "same-origin",
+        }
         for service in ["logs", "cloud", "LOGS"]:
             body, headers = self.request(service, path)
             self.assertEqual(headers.get_all("Content-Security-Policy"), ["default-src 'none'"])
+            for name, value in defaults.items():
+                self.assertEqual(headers.get_all(name), [value], (service, name))
             result = json.loads(body)
             self.assertEqual(result["service"], service.lower())
             self.assertEqual(result["path"], path)
             self.assertEqual(result["headers"]["host"].lower(), f"{service.lower()}.example.com:{self.port}")
-        self.request("unknown", status=421)
+        _, headers = self.request("unknown", status=421)
+        for name, value in defaults.items():
+            self.assertEqual(headers.get_all(name), [value], ("unknown", name))
+        self.assertEqual(headers.get_all("Content-Security-Policy"), [
+            "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+        ])
 
     @unittest.skipUnless(HTTP2, "pass --http2 for SqMux")
     def test_multiplexed_hosts(self):
